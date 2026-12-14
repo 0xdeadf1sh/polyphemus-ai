@@ -190,8 +190,8 @@ class T1DMAI(nn.Module):
 
         # β travels in the state dict: the exporter reads it; a checkpoint without it won't load.
         self.register_buffer('spread_tie_beta', torch.tensor(float(SPREAD_TIE_BETA)))
-        # Raw (P+1, 2N) knots of the learned spread growth (§8.1), started at √-distance; no RNG.
-        self.spread_growth = nn.Parameter(spread_growth_init())
+        # Fixed (P+1, 2N) growth knots of §8.1 at √-distance: a buffer, so the head file ships g.
+        self.register_buffer('spread_growth', spread_growth_init())
 
         # Built under saved/restored RNG state so its draws consume ZERO of the init stream.
         if TIME_PROBE_ENABLED:

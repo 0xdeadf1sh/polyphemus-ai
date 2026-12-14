@@ -209,10 +209,9 @@ horizon patch.
     (from `SPREAD_TIE_BETA`), so the edges follow the median's shape and pinball sets only their
     width. `g` is `(P, S, 6)`, per level: `utils.spread_growth_table(model.spread_growth)` =
     `√d · lerp(softplus(knots))` with each level's horizon mean normalised to 1, `d` the steps from
-    the origin. `model.spread_growth` is a free `(P+1, 6)` parameter, one knot per patch boundary,
-    started where the table is `√d / mean √d` (`utils.spread_growth_init`, no RNG draw). Like
-    `step_weight` it is 2-D but NOT a Muon matrix: it sits alone in the fourth AdamW group, zero
-    decay. The head file ships the normalised table as its last tensor, `spread_growth`;
+    the origin. `model.spread_growth` is a fixed `(P+1, 6)` buffer, one knot per patch boundary, set
+    where the table is `√d / mean √d` (`utils.spread_growth_init`, no RNG draw); no optimizer owns
+    it. The head file ships the normalised table as its last tensor, `spread_growth`;
     `q(τ>.5) = m + hypot(c_up, cumsum(d+))`,
     `q(τ<.5) = m − hypot(c_dn, cumsum(d−))`; the fan is ascending by construction.
     `BG_HEAD_INIT_SCALE = 1e-2` with zero bias ⇒ small deltas ⇒ `median ≈ f(anchor_bg)` at init (the

@@ -115,7 +115,7 @@ def load_model(ckpt_path: str) -> "tuple[T1DMAI, dict]":
             "table-grown spreads, the only decode a consumer reads; refusing to export"
         )
     assert merged["spread_growth"].ndim == 2, (
-        "checkpoint's spread_growth is the √-distance marker, not §8.1's learned growth knots; "
+        "checkpoint's spread_growth is the √-distance marker, not §8.1's growth knots; "
         "refusing to export")
 
     # T1DMAI reads dims from config globals; a drift else surfaces as an opaque shape error.

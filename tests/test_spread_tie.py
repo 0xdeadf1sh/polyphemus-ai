@@ -95,52 +95,6 @@ def test_forward_grows_the_forecast_band_from_its_origin():
     assert (edge.diff() > 0).all(), "a flat median's forecast band still widens with the horizon"
 
 
-def test_pinball_fits_the_growth_table_to_a_saturating_error():
-    """Truth whose spread saturates: the knots leave √d and per-step coverage evens out."""
-    from risk_loss import pinball_loss
-    from utils import assemble_quantiles, kovatchev_f, spread_growth_init, spread_growth_table
-    from config import QUANTILE_LEVELS, N_SPREADS
-
-    torch.manual_seed(11)
-    B, P, S = 1024, 16, 6
-    d = torch.arange(1, P * S + 1, dtype=torch.float32)
-    sd = 0.6 * (1.0 - torch.exp(-d / 12.0)).reshape(1, P, S)
-    anchor_bg = torch.full((B,), 120.0)
-    head_raw = torch.zeros(B, P, S, 1 + 2 * N_SPREADS)
-    y = kovatchev_f(anchor_bg).reshape(B, 1, 1) + sd * torch.randn(B, P, S)
-    raw = torch.nn.Parameter(spread_growth_init(P))
-    width = torch.nn.Parameter(torch.zeros(2 * N_SPREADS))
-    opt = torch.optim.Adam([raw, width], lr=0.05)
-
-    def fan(knots):
-        return assemble_quantiles(head_raw + F.pad(width, (1, 0)), anchor_bg, tie_beta=1.0,
-                                  growth=spread_growth_table(knots, S))[0]
-
-    def coverage():
-        with torch.no_grad():
-            q = fan(raw)
-        lo, hi = q[..., QUANTILE_LEVELS.index(0.05)], q[..., QUANTILE_LEVELS.index(0.95)]
-        return ((y >= lo) & (y <= hi)).float().mean(dim=0).reshape(-1)
-
-    def fit(steps, learn_growth):
-        for _ in range(steps):
-            loss = pinball_loss(fan(raw if learn_growth else raw.detach()), y, QUANTILE_LEVELS)
-            opt.zero_grad()
-            loss.backward()
-            opt.step()
-
-    # Width alone first: the best a fixed √d table can do.
-    fit(300, False)
-    fixed = coverage()
-    fit(600, True)
-    learned = coverage()
-    print(f"\n[DUMP] growth fit | cov90 by step, √d table: min {float(fixed.min()):.3f} "
-          f"max {float(fixed.max()):.3f}; learned: min {float(learned.min()):.3f} "
-          f"max {float(learned.max()):.3f}")
-    assert float(fixed.max() - fixed.min()) > 0.15, "the √d table must misfit this truth"
-    assert float((learned[S:] - 0.9).abs().max()) < 0.04
-
-
 def test_growth_and_beta_travel_in_the_state_dict(monkeypatch):
     import model as model_mod
     from config import N_SPREADS, PREDICTION_PATCHES
@@ -149,7 +103,8 @@ def test_growth_and_beta_travel_in_the_state_dict(monkeypatch):
     monkeypatch.setattr(model_mod, "SPREAD_TIE_BETA", 0.5)
     tied = model_mod.T1DMAI()
     assert float(tied.state_dict()["spread_tie_beta"]) == 0.5
-    assert isinstance(tied.spread_growth, torch.nn.Parameter) and tied.spread_growth.requires_grad
+    assert not tied.spread_growth.requires_grad
+    assert not any(p is tied.spread_growth for p in tied.parameters())
     assert tied.spread_growth.shape == (PREDICTION_PATCHES + 1, 2 * N_SPREADS)
     assert torch.equal(tied.spread_growth.detach(), spread_growth_init())
     for key in ("spread_tie_beta", "spread_growth"):
@@ -162,18 +117,18 @@ def test_growth_and_beta_travel_in_the_state_dict(monkeypatch):
         model_mod.T1DMAI().load_state_dict(marker, strict=True)
 
 
-def test_growth_knots_sit_in_their_own_undecayed_adamw_group():
+def test_no_optimizer_owns_the_growth_knots():
     import model as model_mod
     from risk_loss import KendallGalWeighting
     from train import _build_optimizers
 
     model = model_mod.T1DMAI()
     muon_opt, adam_opt = _build_optimizers(model, KendallGalWeighting(), 0.02, 3e-4, 0.95)
-    assert not any(p is model.spread_growth for g in muon_opt.param_groups for p in g['params'])
-    own = [g for g in adam_opt.param_groups if any(p is model.spread_growth for p in g['params'])]
-    assert len(own) == 1 and len(own[0]['params']) == 1 and own[0]['weight_decay'] == 0.0
-    assert adam_opt.param_groups[3] is own[0]
-    assert adam_opt.param_groups[2]['params'][0] is model.step_weight
+    for opt in (muon_opt, adam_opt):
+        assert not any(p is model.spread_growth for g in opt.param_groups for p in g['params'])
+    assert len(adam_opt.param_groups) == 3
+    own = adam_opt.param_groups[2]['params']
+    assert len(own) == 1 and own[0] is model.step_weight
 
 
 @pytest.mark.parametrize("key", ["spread_tie_beta", "spread_growth"])

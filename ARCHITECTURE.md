@@ -253,15 +253,12 @@ persistence at the anchor.
   anchor. Each spread level is its horizon mean, scaled per step by `1 + β·|Δm|`
   (`Δm` detached). The band follows the median's shape (a bolus drop moves the
   edges too); pinball, which blurs shape under timing uncertainty, sets only width.
-- **Learned growth from the origin.** A horizon mean alone is too wide early and
+- **Fixed growth from the origin.** A horizon mean alone is too wide early and
   too narrow late. `utils.spread_growth_table` gives `g`, one positive factor per
   step and level, mean 1 per level, shared by all windows. `model.spread_growth`
-  holds `(P + 1) × 6` raw knots, one per patch boundary;
+  is a buffer of `(P + 1) × 6` raw knots, one per patch boundary;
   `g = √d · lerp(softplus(knots))`, `d` steps from origin, normalised per level.
-  Knots start at multiplier 1, i.e. the random-walk profile `√d / mean √d`.
-  Glucose error grows faster than `√d` in the first hour and saturates later, so
-  fixed `√d` over 8 h is too narrow mid-horizon and too wide at the end. Pinball
-  still cannot shape one window's band: each window sets one width per level.
+  Every knot is at multiplier 1, so `g` is the random-walk profile `√d / mean √d`.
 - **Anchored, not integrated.** Median = `f(anchor_bg)` + offset, so no
   accumulation across patches. Continuity comes from the spline.
 - **Monotone by construction.** Each spread goes through softplus, a floor of
@@ -383,12 +380,12 @@ every model gradient. The time-probe loss joins the backward separately.
 **Parameter split.**
 
 - Muon: every `ndim ≥ 2` parameter, patch embedding included, except
-  `step_weight` and `spread_growth`. Newton-Schulz orthogonalisation of the
+  `step_weight`. Newton-Schulz orthogonalisation of the
   momentum equalises an anisotropic gradient spectrum; it only applies to
   matrices.
 - AdamW: 1-D parameters (gains, biases), plus zero-decay groups for the
-  Kendall-Gal scalars, `step_weight` and `spread_growth` (an interpolation map and
-  a knot table: neither orthogonalisation nor decay fits).
+  Kendall-Gal scalars and `step_weight` (an interpolation map: neither
+  orthogonalisation nor decay fits).
 
 **Schedule-aware weight decay.** A matrix feeding a normalization has its gradient
 orthogonal to its weights, so decoupled decay settles at `∝ sqrt(2·λ / γ_t)`; as
@@ -750,8 +747,7 @@ matches the stock `head_raw` for a plain forecast and for a context gap.
 Computed, never targeted. Per block: FFN `3 · D_MODEL · FFN_DIM` and attention
 `4 · D_MODEL²` dominate; norms are negligible. Times `N_LAYERS`, plus patch
 embedding and both heads. The glucose head shares weights across steps, so horizon
-length enters only via `step_weight`, `P · PATCH_SIZE · (P + 1)`, and
-`spread_growth`, `(P + 1) · 2 · N_SPREADS`.
+length enters only via `step_weight`, `P · PATCH_SIZE · (P + 1)`.
 
 `resize_model.py` with no flags builds the model on the `meta` device and prints
 the architecture and its exact count.

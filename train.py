@@ -1449,10 +1449,8 @@ def _build_optimizers(
     adam_params = []
     # The step map is 2D but no weight matrix: Muon would orthogonalise it and decay pulls it to 0.
     step_params = [model.step_weight]
-    # The growth knots are 2D for the same reason, and decay would pull the table off its fit.
-    growth_params = [model.spread_growth]
     for _name, param in model.named_parameters():
-        if param is model.step_weight or param is model.spread_growth:
+        if param is model.step_weight:
             continue
         if param.ndim >= 2:
             if id(param) in output_weight_ids:
@@ -1487,7 +1485,6 @@ def _build_optimizers(
             {'params': adam_params},
             {'params': kendall_params, 'weight_decay': 0.0},
             {'params': step_params, 'weight_decay': 0.0},
-            {'params': growth_params, 'weight_decay': 0.0},
         ],
         lr=adam_lr, betas=ADAM_BETAS, weight_decay=adam_weight_decay, eps=ADAM_EPS,
     )

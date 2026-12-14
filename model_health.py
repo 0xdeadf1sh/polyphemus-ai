@@ -49,8 +49,7 @@ STALE_OPT_REL = 0.01         # optimizer activity below 1% of the median ⇒ sta
 STALE_OPT_ABS = 1e-10        # absolute optimizer-activity floor ⇒ dead
 DRIFT_NEAR_INIT = 0.08       # |std/init_std − 1| below this ⇒ near-init
 STEP_WEIGHT_NAME = 'step_weight'
-SPREAD_GROWTH_NAME = 'spread_growth'
-MODEL_BUFFER_NAMES = frozenset({'spread_tie_beta'})
+MODEL_BUFFER_NAMES = frozenset({'spread_tie_beta', 'spread_growth'})
 STEP_MAP_NEAR_INIT = 1e-3    # ‖W − B-spline‖_F below this ⇒ the step map never moved
 TAIL_REL = 0.01              # singular values below 1% of σ_max count as spectral tail
 CTX_TRUNC_TOL_PCT = 1.0      # Δ pinball below this % at a truncation ⇒ context beyond it unused
@@ -264,12 +263,13 @@ def map_optimizer_activity(
     output_names = {arch.bg_head_linears[-1]}
     if arch.time_head_linears:
         output_names.add(arch.time_head_linears[-1])
-    # step_weight and spread_growth are 2D but each sits alone in an AdamW group, groups 2 and 3.
-    own_group = {STEP_WEIGHT_NAME: 2, SPREAD_GROWTH_NAME: 3}
-    mats = [n for n in names if sd[n].ndim >= 2 and n not in own_group]
+    # step_weight is 2D but sits alone in AdamW group 2.
+    own_group = {STEP_WEIGHT_NAME: 2}
+    mats = [n for n in names
+            if sd[n].ndim >= 2 and n not in own_group and n not in MODEL_BUFFER_NAMES]
     muon_groups = [[n for n in mats if n not in output_names],
                    [n for n in mats if n in output_names]]
-    # The state dict also holds the model's scalar buffers, which no optimizer owns.
+    # The state dict also holds the model's buffers, which no optimizer owns.
     adam_groups = [[n for n in names if sd[n].ndim < 2 and n not in MODEL_BUFFER_NAMES]]
     out: dict[str, dict[str, float]] = {}
     notes: list[str] = []
