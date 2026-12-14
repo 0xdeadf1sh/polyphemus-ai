@@ -64,7 +64,7 @@ from config import ARCH_VERSION, LOSS_SCHEMA
 from utils import (
     ModelEMA, kovatchev_f_inv, kovatchev_f_target,
     time_of_day_bin_ce, time_of_day_decode_bins, time_of_day_resultant,
-    time_inter_patch_jump_hours, step_weight_departure,
+    time_inter_patch_jump_hours,
     circular_hour_error, circular_hour_residual, circular_bias_hours, circular_std_hours,
 )
 
@@ -1438,7 +1438,7 @@ def _build_optimizers(
     muon_momentum: float,
     adam_weight_decay: float = ADAM_WEIGHT_DECAY,
 ) -> tuple[Muon, torch.optim.AdamW]:
-    """Muon owns the >=2D matrices except the step map and growth knots; AdamW owns the rest."""
+    """Muon owns the >=2D matrices; AdamW owns the rest, log-sigma included."""
     # No norm follows output projections, so AdamC excludes them (sec 6); other 2D are normalized.
     output_weight_ids = {id(model.bg_head[-1].weight)}
     if getattr(model, "time_head", None) is not None:
@@ -1447,11 +1447,7 @@ def _build_optimizers(
     muon_normalized = []
     muon_output = []
     adam_params = []
-    # The step map is 2D but no weight matrix: Muon would orthogonalise it and decay pulls it to 0.
-    step_params = [model.step_weight]
     for _name, param in model.named_parameters():
-        if param is model.step_weight:
-            continue
         if param.ndim >= 2:
             if id(param) in output_weight_ids:
                 muon_output.append(param)
@@ -1484,7 +1480,6 @@ def _build_optimizers(
         [
             {'params': adam_params},
             {'params': kendall_params, 'weight_decay': 0.0},
-            {'params': step_params, 'weight_decay': 0.0},
         ],
         lr=adam_lr, betas=ADAM_BETAS, weight_decay=adam_weight_decay, eps=ADAM_EPS,
     )
@@ -2865,7 +2860,6 @@ def _train_log_columns() -> "list[tuple[str, int]]":
         ('loss_DTS', 6), ('loss_C', 6),
         ('loss_tod', 6), ('loss_tod_xwin', 6),
         ('log_sigma_Q', 6), ('log_sigma_D', 6),
-        ('step_w_drift', 6), ('step_w_rowsum_dev', 6),
         ('grad_norm', 6), ('lr_muon', 8), ('lr_adam', 8),
         ('step_time_seconds', 4), ('gpu_memory_mb', 1),
     ]
@@ -3407,7 +3401,6 @@ def train(
             log_sigma_d = float(parts.get('log_sigma_D', float('nan')))
             loss_tod = _tod_loss_val
             loss_tod_xwin = _tod_xwin_val
-            step_w_drift, step_w_rowsum_dev = step_weight_departure(model.step_weight)
 
             print(
                 f"Step {step:>6}/{total_steps} | "
@@ -3416,7 +3409,6 @@ def train(
                 f"(sh={loss_d_shape:.4f} tdi={loss_d_tdi:.4f})  L_M: {loss_m:.4f} | "
                 + (f"L_C: {loss_c:.4f} | " if CURVATURE_LAMBDA > 0.0 else "") +
                 f"logσ: Q={log_sigma_q:+.4f} D={log_sigma_d:+.4f} | "
-                f"W: drift={step_w_drift:.4f} rowsum±{step_w_rowsum_dev:.4f} | "
                 f"L_tod: {loss_tod:.4f} (xwin {loss_tod_xwin:.4f}) | "
                 f"Grad: {grad_norm_val:.3f} | "
                 f"LR_muon: {cur_lr_muon:.6f} | LR_adam: {cur_lr_adam:.6f} | "
@@ -3431,7 +3423,6 @@ def train(
                 'loss_DTS': loss_dts, 'loss_C': loss_c,
                 'loss_tod': loss_tod, 'loss_tod_xwin': loss_tod_xwin,
                 'log_sigma_Q': log_sigma_q, 'log_sigma_D': log_sigma_d,
-                'step_w_drift': step_w_drift, 'step_w_rowsum_dev': step_w_rowsum_dev,
                 'grad_norm': grad_norm_val,
                 'lr_muon': cur_lr_muon, 'lr_adam': cur_lr_adam,
                 'step_time_seconds': step_time, 'gpu_memory_mb': gpu_mb,

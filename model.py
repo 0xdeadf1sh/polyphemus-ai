@@ -185,8 +185,8 @@ class T1DMAI(nn.Module):
             nn.Linear(BG_HEAD_HIDDEN, 1 + 2 * N_SPREADS),
         )
 
-        # Free (P*S, P+1) node-to-step map, started at the cubic B-spline; no RNG draw.
-        self.step_weight = nn.Parameter(forecast_step_weights())
+        # Fixed node-to-step map, the cubic B-spline of §8.2; a buffer, so the head file ships it.
+        self.register_buffer('step_weight', forecast_step_weights())
 
         # β travels in the state dict: the exporter reads it; a checkpoint without it won't load.
         self.register_buffer('spread_tie_beta', torch.tensor(float(SPREAD_TIE_BETA)))

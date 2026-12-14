@@ -107,7 +107,7 @@ def load_model(ckpt_path: str) -> "tuple[T1DMAI, dict]":
     ema = ck.get("model_ema_state_dict")
     merged = {k: ema.get(k, v) for k, v in sd.items()} if ema else dict(sd)
     assert "step_weight" in merged, (
-        "checkpoint carries no step_weight, the learned node-to-step map the head file ships; "
+        "checkpoint carries no step_weight, the node-to-step map the head file ships; "
         "refusing to export")
     for key in ("spread_tie_beta", "spread_growth"):
         assert key in merged, (

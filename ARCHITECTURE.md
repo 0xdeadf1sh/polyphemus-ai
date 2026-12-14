@@ -233,13 +233,10 @@ head_raw = bg_head(H)                              # (B, P, S, C)
 
 **Step states.** Nodes are `x[:, T-P-1:]` (last context patch plus `P` horizon
 patches). `utils.step_states` gives each step a weighted sum of the `P + 1` nodes,
-weights `model.step_weight`: a free `(P·PATCH_SIZE) × (P + 1)` parameter, no
-row-sum or sign constraint. Init is `utils.forecast_step_weights()`, the uniform
-cubic B-spline with a left neighbour and no right one
-(`bspline_step_weights(P, True, False)`), using no RNG. At init every seam is
-interior to the spline, so no jump in value or slope. `training_log.csv` logs the
-Frobenius distance from the spline (`step_w_drift`) and the largest row-sum
-departure from 1 (`step_w_rowsum_dev`). The head has no position input.
+weights `model.step_weight`: a fixed `(P·PATCH_SIZE) × (P + 1)` buffer,
+`utils.forecast_step_weights()`, the uniform cubic B-spline with a left neighbour
+and no right one (`bspline_step_weights(P, True, False)`). Every seam is interior
+to the spline, so no jump in value or slope. The head has no position input.
 
 The last layer initialises at `std = BG_HEAD_INIT_SCALE`, so step 0 forecasts flat
 persistence at the anchor.
@@ -379,13 +376,12 @@ every model gradient. The time-probe loss joins the backward separately.
 
 **Parameter split.**
 
-- Muon: every `ndim ≥ 2` parameter, patch embedding included, except
-  `step_weight`. Newton-Schulz orthogonalisation of the
-  momentum equalises an anisotropic gradient spectrum; it only applies to
-  matrices.
-- AdamW: 1-D parameters (gains, biases), plus zero-decay groups for the
-  Kendall-Gal scalars and `step_weight` (an interpolation map: neither
-  orthogonalisation nor decay fits).
+- Muon: every `ndim ≥ 2` parameter, patch embedding included. Newton-Schulz
+  orthogonalisation of the momentum equalises an anisotropic gradient spectrum;
+  it only applies to matrices.
+- AdamW: 1-D parameters (gains, biases), plus a zero-decay group for the
+  Kendall-Gal scalars.
+- No optimizer: the buffers `step_weight` and `spread_growth`.
 
 **Schedule-aware weight decay.** A matrix feeding a normalization has its gradient
 orthogonal to its weights, so decoupled decay settles at `∝ sqrt(2·λ / γ_t)`; as

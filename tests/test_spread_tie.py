@@ -126,9 +126,6 @@ def test_no_optimizer_owns_the_growth_knots():
     muon_opt, adam_opt = _build_optimizers(model, KendallGalWeighting(), 0.02, 3e-4, 0.95)
     for opt in (muon_opt, adam_opt):
         assert not any(p is model.spread_growth for g in opt.param_groups for p in g['params'])
-    assert len(adam_opt.param_groups) == 3
-    own = adam_opt.param_groups[2]['params']
-    assert len(own) == 1 and own[0] is model.step_weight
 
 
 @pytest.mark.parametrize("key", ["spread_tie_beta", "spread_growth"])

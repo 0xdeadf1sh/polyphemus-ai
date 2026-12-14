@@ -15,7 +15,7 @@ import numpy as np
 import torch
 
 from config import N_INPUT_FEATURES, QUANTILE_LEVELS
-from utils import best_checkpoint, forecast_step_weights, step_weight_departure
+from utils import best_checkpoint
 from data import (
     BG_MASKED_FEAT, MASKED_CHANNEL_POLICY_BLIND, checkpoint_masked_channel_policy,
 )
@@ -48,9 +48,7 @@ CKA_REDUNDANT = 0.98         # adjacent-layer linear CKA above this ⇒ redundan
 STALE_OPT_REL = 0.01         # optimizer activity below 1% of the median ⇒ stale
 STALE_OPT_ABS = 1e-10        # absolute optimizer-activity floor ⇒ dead
 DRIFT_NEAR_INIT = 0.08       # |std/init_std − 1| below this ⇒ near-init
-STEP_WEIGHT_NAME = 'step_weight'
-MODEL_BUFFER_NAMES = frozenset({'spread_tie_beta', 'spread_growth'})
-STEP_MAP_NEAR_INIT = 1e-3    # ‖W − B-spline‖_F below this ⇒ the step map never moved
+MODEL_BUFFER_NAMES = frozenset({'spread_tie_beta', 'spread_growth', 'step_weight'})
 TAIL_REL = 0.01              # singular values below 1% of σ_max count as spectral tail
 CTX_TRUNC_TOL_PCT = 1.0      # Δ pinball below this % at a truncation ⇒ context beyond it unused
 CTX_FAR_DENSITY_REL = 0.01   # far-lag attention per key below 1% of the near-lag density ⇒ unused
@@ -263,10 +261,7 @@ def map_optimizer_activity(
     output_names = {arch.bg_head_linears[-1]}
     if arch.time_head_linears:
         output_names.add(arch.time_head_linears[-1])
-    # step_weight is 2D but sits alone in AdamW group 2.
-    own_group = {STEP_WEIGHT_NAME: 2}
-    mats = [n for n in names
-            if sd[n].ndim >= 2 and n not in own_group and n not in MODEL_BUFFER_NAMES]
+    mats = [n for n in names if sd[n].ndim >= 2 and n not in MODEL_BUFFER_NAMES]
     muon_groups = [[n for n in mats if n not in output_names],
                    [n for n in mats if n in output_names]]
     # The state dict also holds the model's buffers, which no optimizer owns.
@@ -303,16 +298,7 @@ def map_optimizer_activity(
     if adam is None:
         notes.append('no adam_optimizer_state_dict in checkpoint')
     else:
-        adam_map = replay(adam, adam_groups, 'AdamW')
-        for own_name, gi in own_group.items():
-            if own_name not in sd:
-                continue
-            pg = adam['param_groups']
-            if len(pg) > gi and len(pg[gi]['params']) == 1:
-                adam_map[own_name] = pg[gi]['params'][0]
-            else:
-                notes.append(f'AdamW has no single-parameter {own_name} group; not mapped')
-        for nm, idx in adam_map.items():
+        for nm, idx in replay(adam, adam_groups, 'AdamW').items():
             st = adam['state'].get(idx, {})
             sq = st.get('exp_avg_sq')
             if sq is None:
@@ -331,8 +317,6 @@ def init_std_for(name: str, arch: Arch, bg_head_init_scale: float,
     """``(kind, expected_init_std)`` mirroring ``model._init_weights``."""
     base_std = INIT_BASE_STD_ANCHOR * math.sqrt(INIT_BASE_STD_ANCHOR_DMODEL / arch.d_model)
     residual_std = base_std / math.sqrt(RESIDUAL_WRITES_PER_BLOCK * arch.n_layers)
-    if name == STEP_WEIGHT_NAME:
-        return 'step_map', float('nan')
     if name.endswith('.bias'):
         return 'bias', 0.0
     if name.endswith('norm.weight') or name.endswith('norm1.weight') or name.endswith('norm2.weight'):
@@ -431,11 +415,6 @@ def analyze_params(
         elif kind == 'bias':
             drift = std
             near = std < 1e-6
-        elif kind == 'step_map':
-            # Frobenius distance from the cubic B-spline it starts at; nan off the live geometry.
-            same = tuple(t.shape) == tuple(forecast_step_weights().shape)
-            drift = step_weight_departure(t)[0] if same else float('nan')
-            near = drift < STEP_MAP_NEAR_INIT
         else:
             drift, near = float('nan'), False
 
