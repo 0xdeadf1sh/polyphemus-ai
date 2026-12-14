@@ -59,8 +59,8 @@ EVAL_GAP_BUDGET = 0.2  # gap-patch cap over the trailing MIN_CONTEXT_PATCHES
 # 30/60/90/120 min = the challenge horizons; step index within the forecast zone.
 HORIZON_MINUTES = (30, 60, 90, 120)
 HORIZON_STEPS = tuple(m // (DT_MINUTES) - 1 for m in HORIZON_MINUTES)
-assert PREDICTION_PATCHES * PATCH_SIZE * DT_MINUTES == HORIZON_MINUTES[-1], (
-    "the forecast zone must span exactly 120 min for the challenge metrics"
+assert PREDICTION_PATCHES * PATCH_SIZE * DT_MINUTES >= HORIZON_MINUTES[-1], (
+    "the forecast zone must cover the 120 min challenge horizon"
 )
 
 # DiaData Database labels duplicating MetaboNet source_files.

@@ -440,7 +440,7 @@ def main() -> None:
 
     pred = np.full((len(t_epoch), len(HORIZON_MINUTES)), np.nan, dtype=np.float64)
     qpred = np.full(pred.shape + (len(QUANTILE_LEVELS),), np.nan) if args.quantiles else None
-    n_steps = PREDICTION_PATCHES * PATCH_SIZE
+    n_steps = HORIZON_STEPS[-1] + 1
     dense = np.full((len(t_epoch), n_steps), np.nan) if args.dense else None
     qdense = np.full((len(t_epoch), n_steps, len(QUANTILE_LEVELS)), np.nan) if args.dense else None
     pos = 0
@@ -469,8 +469,8 @@ def main() -> None:
                 for h, hs in enumerate(HORIZON_STEPS):
                     qpred[rows, h] = qm[:, hs]
             if dense is not None:
-                dense[rows] = mgdl
-                qdense[rows] = qm
+                dense[rows] = mgdl[:, :n_steps]
+                qdense[rows] = qm[:, :n_steps]
             if bi % 200 == 0:
                 print(f"  batch {bi}  {pos}/{len(jobs['row'])}", flush=True)
     assert pos == len(jobs["row"]), f"loader covered {pos} of {len(jobs['row'])}"
