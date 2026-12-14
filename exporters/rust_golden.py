@@ -145,7 +145,8 @@ def build_case(name: str, model, stats, n_ctx: int, gaps=None,
         hidden = captured['hidden'][0]                       # (T, D_MODEL)
     q_tau, median = assemble_quantiles(
         head_raw.double(), anchor_t.double(), tie_beta=model.spread_tie_beta.double(),
-        growth=spread_growth_table(model.spread_growth.detach().double()),
+        # The head file ships the table as fp32; the consumer decodes with exactly those values.
+        growth=spread_growth_table(model.spread_growth.detach().double()).float().double(),
     )
 
     return {
