@@ -230,7 +230,7 @@ def test_cross_window_training_step_smoke():
     from model import T1DMAI
     from config import (TIME_PROBE_ENABLED, TIME_PROBE_CROSS_WINDOW_WEIGHT,
                         TIME_PROBE_N_BINS, PREDICTION_HORIZON_HOURS,
-                        PREDICTION_PATCHES)
+                        MASKED_PATCHES)
     from utils import (create_attention_mask_from_visible,
                        time_cross_window_consistency_loss,
                        time_cross_window_jump_hours)
@@ -257,9 +257,9 @@ def test_cross_window_training_step_smoke():
     max_T = patches.shape[1]
     is_pad = torch.zeros(B, max_T, dtype=torch.bool)
     nw_masked = torch.zeros(B, max_T, dtype=torch.bool)
-    nw_masked[:, max_T - PREDICTION_PATCHES:] = True
+    nw_masked[:, max_T - MASKED_PATCHES:] = True
     for i in range(B):
-        n_pad = max_T - (int(batch['n_context_patches'][i]) + PREDICTION_PATCHES)
+        n_pad = max_T - (int(batch['n_context_patches'][i]) + MASKED_PATCHES)
         is_pad[i, :n_pad] = True
     rebuilt_attn_mask = create_attention_mask_from_visible(~nw_masked, is_pad)
     assert torch.equal(nw['attn_mask'], rebuilt_attn_mask), (

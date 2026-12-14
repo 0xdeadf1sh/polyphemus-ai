@@ -47,9 +47,9 @@ def test_blind_withholds_every_dose_cell_of_a_masked_patch_and_nothing_else():
     assert torch.equal(bit_p, bit_b), "the blind flag moved the masked set"
     assert plain['n_context_patches'] == blind['n_context_patches'], "n_ctx moved"
     n_masked = int(bit_b.sum())
-    from config import PREDICTION_PATCHES
-    assert n_masked == PREDICTION_PATCHES and bool(bit_b[-PREDICTION_PATCHES:].all()), (
-        "the masked set must be the trailing horizon")
+    from config import MASKED_PATCHES
+    assert n_masked == MASKED_PATCHES and bool(bit_b[-MASKED_PATCHES:].all()), (
+        "the masked set must be the trailing horizon and lookahead")
 
     print(f"\n[DUMP] seq_len={p.shape[0]} masked={n_masked} "
           f"fill={{{', '.join(f'{f}: {z:+.4f}' for f, z in sorted(fill.items()))}}}")
@@ -101,11 +101,11 @@ def test_the_dataset_honours_the_flag_end_to_end():
     blind = T1DMAIDataset(**kw, blind=True)[0]
     fill = zero_dose_fill(stats)
 
-    from config import PREDICTION_PATCHES
+    from config import MASKED_PATCHES
     p, b = plain['patches'], blind['patches']
     masked = b[:, BG_MASKED_FEAT::N_INPUT_FEATURES][:, 0] > 0.5
     bit = torch.zeros_like(masked)
-    bit[-PREDICTION_PATCHES:] = True
+    bit[-MASKED_PATCHES:] = True
     assert bool(masked[bit].all())
     gap = masked & ~bit
     print(f"\n[DUMP] dataset index 0: {int(gap.sum())} gap patches of {b.shape[0]}")
@@ -128,7 +128,7 @@ def test_the_dataset_honours_the_flag_end_to_end():
 
 def test_next_window_is_blinded_too():
     """``next_window`` has its own right-edge span; left announced it leaks the withheld doses."""
-    from config import PREDICTION_PATCHES
+    from config import MASKED_PATCHES
     from data import BG_MASKED_FEAT, zero_dose_fill
 
     stats = _get_stats()
@@ -141,9 +141,9 @@ def test_next_window_is_blinded_too():
     fill = zero_dose_fill(stats)
     q = nw['patches']
     bit = q[:, BG_MASKED_FEAT::N_INPUT_FEATURES][:, 0] > 0.5
-    assert int(bit.sum()) == PREDICTION_PATCHES, (
+    assert int(bit.sum()) == MASKED_PATCHES, (
         f"next_window masks {int(bit.sum())} patches, expected the "
-        f"{PREDICTION_PATCHES}-patch forecast span")
+        f"{MASKED_PATCHES}-patch horizon and lookahead")
     print(f"\n[DUMP] next_window valid={nw['valid']} masked={int(bit.sum())}")
     for feat_idx in MASKABLE_FEATS:
         cells = q[bit, feat_idx::N_INPUT_FEATURES]

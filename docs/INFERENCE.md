@@ -27,7 +27,7 @@ What follows is only what is true of **this repository**.
 
 `inference.predict` and `inference.predict_rolling` implement the two recipes in
 the specification; `predict_what_if` is `predict` with overrides. Each forecasts
-the window's last `PREDICTION_PATCHES` patches, and a context patch flagged
+the `PREDICTION_PATCHES` patches before the lookahead, and a context patch flagged
 `bg_masked` passes through as a CGM gap.
 
 ## Export

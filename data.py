@@ -11,7 +11,7 @@ from typing import Any, Callable
 from config import (
     PATCH_SIZE, N_INPUT_FEATURES, PATCH_DIM, INPUT_LAYOUT, INPUT_LAYOUTS,
     CHANNEL_TO_FEAT, NON_MASKABLE_FEATS, MASKABLE_FEATS,
-    MIN_CONTEXT_PATCHES, MAX_CONTEXT_PATCHES, PREDICTION_PATCHES,
+    MIN_CONTEXT_PATCHES, MAX_CONTEXT_PATCHES, PREDICTION_PATCHES, MASKED_PATCHES,
     PATIENT_UNIFORM_SAMPLE_PROB,
     SIMULATOR_WARMUP_HOURS,
     TIME_PROBE_ENABLED, TIME_PROBE_CROSS_WINDOW_WEIGHT,
@@ -251,7 +251,7 @@ READ_TAIL_CHANNELS = tuple(SIM_CHANNEL[n] for n in CHANNEL_NAMES) + ('hour_of_da
 
 # The tails end the row, so a sample's context is the last n_ctx patches before the boundary.
 CONTEXT_STEPS = MAX_CONTEXT_PATCHES * PATCH_SIZE
-TAIL_STEPS = PREDICTION_PATCHES * PATCH_SIZE
+TAIL_STEPS = MASKED_PATCHES * PATCH_SIZE
 SUPPORTED_CACHE_FORMATS = (CACHE_FORMAT_BLOSC2,)
 
 
@@ -453,8 +453,8 @@ class T1DMAIDataset(Dataset):
             if int(meta['tail_steps']) < TAIL_STEPS:
                 raise ValueError(
                     f"Cache tail_steps={meta['tail_steps']} is shorter than "
-                    f"PREDICTION_PATCHES*PATCH_SIZE={TAIL_STEPS}; the horizon is a "
-                    "prefix of the tail. Rebuild the cache with a longer --tail-steps."
+                    f"MASKED_PATCHES*PATCH_SIZE={TAIL_STEPS}; the horizon and lookahead "
+                    "are a prefix of the tail. Rebuild the cache with a longer --tail-steps."
                 )
             if tuple(meta['tail_arms']) != TAIL_ARMS:
                 raise ValueError(
@@ -735,8 +735,8 @@ def mask_context_gaps(patches: torch.Tensor, n_ctx: int, gap_patches: np.ndarray
 
 def mask_horizon(patches: torch.Tensor, n_ctx: int,
                  blind_fill: dict[int, float] | None = None) -> None:
-    """Withhold bg over the trailing PREDICTION_PATCHES of ``patches`` (T, PATCH_DIM), in place."""
-    rows = torch.arange(n_ctx, n_ctx + PREDICTION_PATCHES)
+    """Withhold bg over the trailing MASKED_PATCHES of ``patches`` (T, PATCH_DIM), in place."""
+    rows = torch.arange(n_ctx, n_ctx + MASKED_PATCHES)
     for feat_idx in NON_MASKABLE_FEATS:
         patches[rows, feat_idx::N_INPUT_FEATURES] = 0.0
     if blind_fill is not None:
@@ -800,11 +800,12 @@ def _build_sample(
         features[:, c] = (col - mean) / (std + 1e-8)
 
     n_pred_steps = PREDICTION_PATCHES * PATCH_SIZE
+    n_masked_steps = MASKED_PATCHES * PATCH_SIZE
     N_trimmed = (N // PATCH_SIZE) * PATCH_SIZE
 
     if boundary:
-        # The tails end the row, so the horizon is fixed and the context is what precedes it.
-        pred_start_step = N_trimmed - n_pred_steps
+        # The tails end the row, so the masked block is fixed and the context precedes it.
+        pred_start_step = N_trimmed - n_masked_steps
         ctx_avail = pred_start_step // PATCH_SIZE
         if ctx_avail < MIN_CONTEXT_PATCHES:
             raise RuntimeError(
@@ -816,18 +817,18 @@ def _build_sample(
     else:
         # One random window per sample: n_ctx variable, horizon fixed, patch-aligned start.
         n_ctx = int(rng.integers(MIN_CONTEXT_PATCHES, MAX_CONTEXT_PATCHES + 1))
-        if N_trimmed < (n_ctx + PREDICTION_PATCHES) * PATCH_SIZE:
+        if N_trimmed < (n_ctx + MASKED_PATCHES) * PATCH_SIZE:
             n_ctx = MIN_CONTEXT_PATCHES
         pred_start_step = _pick_pred_start_step(
-            N_trimmed, n_ctx, n_pred_steps, rng,
+            N_trimmed, n_ctx, n_masked_steps, rng,
         )
         if pred_start_step is None:
             raise RuntimeError(
                 f"No prediction window found; trajectory length {N_trimmed}, "
-                f"n_ctx={n_ctx}, n_pred={n_pred_steps}"
+                f"n_ctx={n_ctx}, n_masked={n_masked_steps}"
             )
 
-    total_patches_needed = n_ctx + PREDICTION_PATCHES
+    total_patches_needed = n_ctx + MASKED_PATCHES
     total_steps_needed = total_patches_needed * PATCH_SIZE
     start_step = pred_start_step - n_ctx * PATCH_SIZE
     end_step = start_step + total_steps_needed
@@ -960,8 +961,8 @@ def _pad_and_mask(
         "the bg_masked bit differs across a patch's step-major columns"
     )
     masked = bit[..., 0] > 0.5
-    assert bool(masked[:, max_T - PREDICTION_PATCHES:].all()), (
-        "a row's horizon is not flagged bg_masked"
+    assert bool(masked[:, max_T - MASKED_PATCHES:].all()), (
+        "a row's horizon or lookahead is not flagged bg_masked"
     )
     # Diagonal is forced True at EVERY position (padding included) so no row is all-False.
     attn = utils.create_attention_mask_from_visible(~masked, is_pad)
@@ -973,7 +974,7 @@ def collate_fn(samples: list[dict[str, Any]]) -> dict[str, Any]:
     """Collate variable-length samples, left-padded to the BATCH max (never ``MAX_SEQ_LEN``)."""
     B = len(samples)
     n_contexts = [s['n_context_patches'] for s in samples]
-    seq_lens = [n + PREDICTION_PATCHES for n in n_contexts]
+    seq_lens = [n + MASKED_PATCHES for n in n_contexts]
     max_T = max(seq_lens)
     n_pads = [max_T - sl for sl in seq_lens]
 

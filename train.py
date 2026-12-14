@@ -38,7 +38,7 @@ from config import (                                           # noqa: E402
     MUON_LR, MUON_MOMENTUM, MUON_NS_ITERATIONS, MUON_WEIGHT_DECAY,
     ADAM_LR, ADAM_BETAS, ADAM_WEIGHT_DECAY, ADAM_EPS,
     WARMUP_STEPS, LR_MIN_RATIO, WEIGHT_DECAY_SCHEDULE_CORRECTION, GRADIENT_CLIP_NORM,
-    PREDICTION_PATCHES,
+    PREDICTION_PATCHES, LOOKAHEAD_PATCHES,
     MAX_CONTEXT_PATCHES, MIN_CONTEXT_PATCHES,
     LOG_INTERVAL, CHECKPOINT_INTERVAL, VALIDATION_INTERVAL,
     VALIDATION_N_PATIENTS, VALIDATION_PROBE_N_PATIENTS, NORM_STATS_FILE, PATCH_SIZE,
@@ -1583,6 +1583,7 @@ def _write_training_summary(
         'prediction_window': {
             'horizon_hours': PREDICTION_HORIZON_HOURS,
             'prediction_patches': PREDICTION_PATCHES,
+            'lookahead_patches': LOOKAHEAD_PATCHES,
         },
         'hardware': {
             'device': str(device),
@@ -3158,6 +3159,7 @@ def train(
         'd_model': _CFG_D_MODEL, 'n_layers': _CFG_N_LAYERS, 'n_heads': _CFG_N_HEADS,
         'ffn_dim': _CFG_FFN_DIM, 'patch_size': PATCH_SIZE, 'max_context_patches': MAX_CONTEXT_PATCHES,
         'min_context_patches': MIN_CONTEXT_PATCHES, 'prediction_patches': PREDICTION_PATCHES,
+        'lookahead_patches': LOOKAHEAD_PATCHES,
         'prediction_horizon_hours': PREDICTION_HORIZON_HOURS,
         'muon_lr': muon_lr, 'muon_momentum': muon_momentum, 'adam_lr': adam_lr,
         'adam_weight_decay': adam_weight_decay, 'warmup_steps': warmup_steps,
@@ -3823,6 +3825,7 @@ if __name__ == '__main__':
 
     rows = [(key, str(value), sources[key]) for key, value in resolved.items()]
     rows.append(('prediction_patches', str(PREDICTION_PATCHES), 'derived'))
+    rows.append(('lookahead_patches', str(LOOKAHEAD_PATCHES), 'config.py'))
     rows.append(('arch_version', str(ARCH_VERSION), 'config.py'))
     rows.append(('loss_schema', str(LOSS_SCHEMA), 'config.py'))
     rows.append(('mse_alpha', str(MSE_ALPHA), 'config.py'))

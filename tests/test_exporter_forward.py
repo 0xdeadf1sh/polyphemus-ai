@@ -16,6 +16,7 @@ from utils import create_attention_mask, step_states
 T = cfg.MAX_SEQ_LEN
 C = cfg.MAX_CONTEXT_PATCHES
 P = cfg.PREDICTION_PATCHES
+M = cfg.MASKED_PATCHES
 HEAD_RAW_SHAPE = (1, P, cfg.PATCH_SIZE, 1 + 2 * cfg.N_SPREADS)
 TIME_LOGITS_SHAPE = (1, P, cfg.TIME_PROBE_N_BINS)
 HIDDEN_SHAPE = (1, T, cfg.D_MODEL)
@@ -108,7 +109,7 @@ def test_time_logits_match_the_stock_probe(model, forecast):
 @pytest.mark.parametrize("name", ["forecast", "gap"])
 def test_head_file_reproduces_head_raw_from_the_graph_hidden(
         model, head_file, name, request):
-    """The side file's MLP over the last P + 1 rows of ``hidden`` must equal ``head_raw``."""
+    """The side file's MLP over the last P + L + 1 rows of ``hidden`` must equal ``head_raw``."""
     w = request.getfixturevalue(name)
     path, block = head_file
     wrapper = HeadRawForward(model).eval()
@@ -166,7 +167,7 @@ def test_a_context_gap_is_blocked_and_flagged(model, forecast, gap):
 def test_struct_mask_is_the_additive_form_of_the_stock_bool_mask():
     """A second construction of the stock mask; a mismatch ships a mask never trained under."""
     struct = build_struct_mask(C, dtype=torch.float32)
-    stock_bool = create_attention_mask(C, P)
+    stock_bool = create_attention_mask(C, M)
     expected = torch.where(
         stock_bool, torch.zeros_like(struct), torch.full_like(struct, NEG_FILL)
     )

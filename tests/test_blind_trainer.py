@@ -5,7 +5,7 @@ import torch
 
 from config import (
     ARCH_VERSION, INPUT_LAYOUT, MASKABLE_FEATS, N_INPUT_FEATURES, PATCH_SIZE,
-    PREDICTION_PATCHES,
+    MASKED_PATCHES,
 )
 from data import T1DMAIDataset, collate_fn, zero_dose_fill, masked_channel_policy
 from normalization import load_normalization_stats
@@ -42,7 +42,7 @@ def test_the_validation_batch_is_blind_on_the_horizon_and_only_there(blind_batch
     plain = collate_fn([plain_ds[i] for i in range(N_SAMPLES)])
     T = blind_batch['patches'].shape[1]
     assert plain['patches'].shape[1] == T, "the blind flag moved a window width"
-    zone = list(range(T - PREDICTION_PATCHES, T))
+    zone = list(range(T - MASKED_PATCHES, T))
     rows = torch.arange(N_SAMPLES)
 
     moved = False
@@ -57,7 +57,7 @@ def test_the_validation_batch_is_blind_on_the_horizon_and_only_there(blind_batch
         "the announced dataset built the same tensor — this batch announces no "
         "dose on its horizon, so the assertions above have no subject")
 
-    ctx = list(range(T - PREDICTION_PATCHES))
+    ctx = list(range(T - MASKED_PATCHES))
     assert torch.equal(blind_batch['patches'][:, ctx], plain['patches'][:, ctx]), (
         "the blind flag changed a patch outside the horizon")
     assert torch.equal(blind_batch['attn_mask'], plain['attn_mask'])

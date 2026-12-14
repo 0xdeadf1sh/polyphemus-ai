@@ -2,7 +2,7 @@ def test_config_imports():
     from config import (D_MODEL, N_LAYERS, N_HEADS, HEAD_DIM, FFN_DIM,
                         PATCH_SIZE, N_INPUT_FEATURES, N_QUANTILES,
                         MAX_CONTEXT_PATCHES, MIN_CONTEXT_PATCHES,
-                        PREDICTION_PATCHES, MAX_SEQ_LEN,
+                        PREDICTION_PATCHES, LOOKAHEAD_PATCHES, MASKED_PATCHES, MAX_SEQ_LEN,
                         PREDICTION_HORIZON_HOURS)
     # dims are tunable via resize_model.py; assert only the invariants
     assert D_MODEL == N_HEADS * HEAD_DIM
@@ -12,8 +12,11 @@ def test_config_imports():
     assert 60 % (PATCH_SIZE * 5) == 0
     assert N_INPUT_FEATURES == 4
     assert N_QUANTILES == 7
-    assert MAX_SEQ_LEN == MAX_CONTEXT_PATCHES + PREDICTION_PATCHES
+    assert MASKED_PATCHES == PREDICTION_PATCHES + LOOKAHEAD_PATCHES
+    assert MAX_SEQ_LEN == MAX_CONTEXT_PATCHES + MASKED_PATCHES
     assert PREDICTION_PATCHES == PREDICTION_HORIZON_HOURS * (60 // (PATCH_SIZE * 5))
+    # two nodes past the horizon cover the last step's cubic support (SPEC/inference.md §8.2)
+    assert LOOKAHEAD_PATCHES == 2
     # the 24 h cycle bounds the horizon
     assert 0 < PREDICTION_HORIZON_HOURS <= 24
 
@@ -53,7 +56,7 @@ def test_mask_sampler_constants_are_gone():
                  'MASK_RIGHT_EDGE_QUOTA'):
         assert not hasattr(config, gone), f"config.{gone} must be deleted (no span sampler)"
     assert isinstance(config.PREDICTION_PATCHES, int) and config.PREDICTION_PATCHES >= 1
-    assert config.MAX_SEQ_LEN == config.MAX_CONTEXT_PATCHES + config.PREDICTION_PATCHES
+    assert config.MAX_SEQ_LEN == config.MAX_CONTEXT_PATCHES + config.MASKED_PATCHES
 
 
 def test_channel_count_is_not_the_feature_count():
@@ -118,8 +121,8 @@ def test_architecture_redesign_constants():
     assert not hasattr(config, 'BG_INPUT_RISK_SPACE'), \
         "config.BG_INPUT_RISK_SPACE must be deleted (risk-space input is unconditional)"
 
-    assert config.ARCH_VERSION == 'risk-v7', \
-        f"ARCH_VERSION must be 'risk-v7', got {config.ARCH_VERSION!r}"
+    assert config.ARCH_VERSION == 'risk-v8', \
+        f"ARCH_VERSION must be 'risk-v8', got {config.ARCH_VERSION!r}"
     # the head is one MLP over spline step states: width and init scale are the only knobs
     assert sorted(n for n in dir(config) if n.startswith('BG_HEAD_')) == \
         ['BG_HEAD_HIDDEN', 'BG_HEAD_INIT_SCALE'], \

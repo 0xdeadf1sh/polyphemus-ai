@@ -188,7 +188,7 @@ class _ExportDataset(torch.utils.data.Dataset):
         jobs: dict[str, np.ndarray],
         args: argparse.Namespace,
         patch_size: int,
-        prediction_patches: int,
+        masked_patches: int,
         blind_fill: dict[int, float] | None = None,
     ) -> None:
         self.blind_fill = blind_fill
@@ -198,7 +198,7 @@ class _ExportDataset(torch.utils.data.Dataset):
         self.max_interp_steps = args.max_interp_steps
         self.future_doses = args.future_doses
         self.patch_size = patch_size
-        self.prediction_patches = prediction_patches
+        self.masked_patches = masked_patches
 
     def __len__(self) -> int:
         return len(self.jobs["row"])
@@ -211,7 +211,7 @@ class _ExportDataset(torch.utils.data.Dataset):
             _normalize_features,
         )
 
-        ps, pp = self.patch_size, self.prediction_patches
+        ps, pp = self.patch_size, self.masked_patches
         rec = self.cache.subjects[int(self.jobs["subject"][i])]
         origin = int(self.jobs["origin"][i])
         n_ctx = int(self.jobs["n_ctx"][i])
@@ -364,7 +364,8 @@ def main() -> None:
 
     from torch.utils.data import DataLoader
 
-    from config import ARCH_VERSION, PATCH_SIZE, PREDICTION_PATCHES, QUANTILE_LEVELS
+    from config import (ARCH_VERSION, MASKED_PATCHES, PATCH_SIZE, PREDICTION_PATCHES,
+                        QUANTILE_LEVELS)
     from finetune_data import (
         HORIZON_MINUTES,
         HORIZON_STEPS,
@@ -426,7 +427,7 @@ def main() -> None:
         jobs,
         args,
         PATCH_SIZE,
-        PREDICTION_PATCHES,
+        MASKED_PATCHES,
         zero_dose_fill(stats) if policy == MASKED_CHANNEL_POLICY_BLIND else None,
     )
     loader = DataLoader(

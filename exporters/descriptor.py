@@ -50,7 +50,7 @@ def build_descriptor(
 
     T = int(seq_len or cfg.MAX_SEQ_LEN)
     P = cfg.PREDICTION_PATCHES
-    max_ctx = T - P
+    max_ctx = T - cfg.MASKED_PATCHES
     assert max_ctx >= cfg.MIN_CONTEXT_PATCHES, (
         f"seq_len {T} leaves {max_ctx} context patches, below MIN_CONTEXT_PATCHES "
         f"{cfg.MIN_CONTEXT_PATCHES}"
@@ -74,8 +74,9 @@ def build_descriptor(
                 "name": "patches", "shape": [1, T, cfg.PATCH_DIM], "dtype": precision,
                 "layout": "step-major: flat = t*N_INPUT_FEATURES + feat",
                 "note": "already-normalized; graph starts from z-space patches. The "
-                        "horizon is the last PREDICTION_PATCHES rows, bg withheld and "
-                        "the bg_masked bit set; a context patch with no CGM is flagged "
+                        "last PREDICTION_PATCHES + LOOKAHEAD_PATCHES rows are the horizon "
+                        "then the lookahead, bg withheld and the bg_masked bit set, doses "
+                        "as the horizon's; a context patch with no CGM is flagged "
                         "the same way and is never the last context patch",
             },
             "input_mask": {
@@ -91,7 +92,8 @@ def build_descriptor(
                 "dtype": precision, "space": "kovatchev-risk",
                 "note": "(B, P, S, 1+2*N_SPREADS): col0 median delta; 1..3 tau>.5 "
                         "spreads .75/.9/.95; 4..6 tau<.5 spreads .25/.1/.05. Row p is "
-                        "horizon patch p, the window's last PREDICTION_PATCHES in order.",
+                        "horizon patch p, window row T - PREDICTION_PATCHES - "
+                        "LOOKAHEAD_PATCHES + p; the lookahead has no row.",
             },
             "output_time_logits": {
                 "name": "time_logits", "output_index": 1,
@@ -108,8 +110,8 @@ def build_descriptor(
                 "dtype": precision, "space": "trunk-hidden",
                 "note": "(B, T, D_MODEL) final-normed hidden state per PATCH — the "
                         "adapter seam. The nodes are the last "
-                        "PREDICTION_PATCHES + 1 rows: the last context patch, then the "
-                        "horizon. Apply the head block's step_weight to them and feed "
+                        "PREDICTION_PATCHES + LOOKAHEAD_PATCHES + 1 rows: the last context "
+                        "patch, the horizon, then the lookahead. Apply the head block's step_weight to them and feed "
                         "its MLP to reproduce head_raw, with or without a low-rank "
                         "adapter.",
             },
@@ -160,12 +162,13 @@ def build_descriptor(
             "N_INPUT_FEATURES": cfg.N_INPUT_FEATURES,
             "PATCH_DIM": cfg.PATCH_DIM,
             "PREDICTION_PATCHES": cfg.PREDICTION_PATCHES,
+            "LOOKAHEAD_PATCHES": cfg.LOOKAHEAD_PATCHES,
             "MIN_CONTEXT_PATCHES": cfg.MIN_CONTEXT_PATCHES,
             # what THIS artifact accepts, not what the architecture allows
             "MAX_CONTEXT_PATCHES": max_ctx,
             "ARCH_MAX_CONTEXT_PATCHES": cfg.MAX_CONTEXT_PATCHES,
-            "HEAD_ROWS": "the last PREDICTION_PATCHES patches",
-            "SPLINE_NODES": P + 1,
+            "HEAD_ROWS": "the PREDICTION_PATCHES patches before the lookahead",
+            "SPLINE_NODES": cfg.MASKED_PATCHES + 1,
             "D_MODEL": cfg.D_MODEL,
             "N_LAYERS": cfg.N_LAYERS,
             "N_HEADS": cfg.N_HEADS,

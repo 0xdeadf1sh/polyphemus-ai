@@ -3691,6 +3691,7 @@ def main() -> None:
         import inference as _infer_mod
         _model_mod.PREDICTION_PATCHES = ckpt_pred_patches
         _infer_mod.PREDICTION_PATCHES = ckpt_pred_patches
+        _infer_mod.MASKED_PATCHES = ckpt_pred_patches + _model_mod.LOOKAHEAD_PATCHES
 
     if not norm_stats:
         from normalization import load_normalization_stats, NORM_STATS_FILE

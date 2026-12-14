@@ -70,7 +70,7 @@ def test_masked_patches_withhold_bg_and_announce_the_bit(monkeypatch):
     """No announce loop writes the bit, so at its 0.0 init a withheld patch reads as OBSERVED."""
     import config
     from data import T1DMAIDataset, BG_MASKED_FEAT
-    from config import PATCH_SIZE, N_INPUT_FEATURES, CHANNEL_TO_FEAT, PREDICTION_PATCHES
+    from config import PATCH_SIZE, N_INPUT_FEATURES, CHANNEL_TO_FEAT, MASKED_PATCHES
     from normalization import CHANNEL_NAMES, normalize
     monkeypatch.setattr(config, 'AUG_GAP_PROB', 0.0)
 
@@ -99,7 +99,7 @@ def test_masked_patches_withhold_bg_and_announce_the_bit(monkeypatch):
 
         masked = np.zeros(T, dtype=bool)
         masked[int(s['n_context_patches']):] = True
-        assert int(masked.sum()) == PREDICTION_PATCHES
+        assert int(masked.sum()) == MASKED_PATCHES
         n_masked_seen += int(masked.sum())
 
         bit = feat_grid[:, :, BG_MASKED_FEAT]
@@ -142,7 +142,7 @@ def test_collate_no_reveal_mask(monkeypatch):
     """The announcement bit survives the left-pad, rebased onto the padded axis."""
     import config
     from data import T1DMAIDataset, collate_fn, BG_MASKED_FEAT
-    from config import PATCH_DIM, N_INPUT_FEATURES, PATCH_SIZE, PREDICTION_PATCHES
+    from config import PATCH_DIM, N_INPUT_FEATURES, PATCH_SIZE, MASKED_PATCHES
     monkeypatch.setattr(config, 'AUG_GAP_PROB', 0.0)
 
     stats = _get_stats()
@@ -159,16 +159,16 @@ def test_collate_no_reveal_mask(monkeypatch):
     bit = batch['patches'][..., BG_MASKED_FEAT::N_INPUT_FEATURES]
     assert bit.shape[-1] == PATCH_SIZE
     max_T = batch['patches'].shape[1]
-    expected = list(range(max_T - PREDICTION_PATCHES, max_T))
+    expected = list(range(max_T - MASKED_PATCHES, max_T))
     attn = batch['attn_mask']
     for i in range(len(samples)):
         announced = torch.nonzero(bit[i].any(dim=-1)).flatten().tolist()
         assert announced == expected, (
             f"sample {i}: announced patches {announced} != horizon {expected} "
             "on the PADDED axis")
-        n_pad = max_T - samples[i]['n_context_patches'] - PREDICTION_PATCHES
+        n_pad = max_T - samples[i]['n_context_patches'] - MASKED_PATCHES
         # evidence never reads a prediction; a horizon row reads every real column
-        assert not attn[i, n_pad:max_T - PREDICTION_PATCHES, expected].any()
+        assert not attn[i, n_pad:max_T - MASKED_PATCHES, expected].any()
         assert attn[i, expected, n_pad:].all()
     print(f"\n[DUMP] collate | keys={sorted(batch.keys())}; patch last-dim="
           f"{int(batch['patches'].shape[-1])}; feat {BG_MASKED_FEAT} matches the "

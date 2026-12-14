@@ -60,11 +60,14 @@ set_input_layout(_os.environ.get(INPUT_LAYOUT_ENV, INPUT_LAYOUT_DEFAULT))
 MAX_CONTEXT_PATCHES = 336  # patches, not hours: hours = / _PATCHES_PER_HOUR
 MIN_CONTEXT_PATCHES = 48
 
-# The horizon: every window's last PREDICTION_PATCHES, the only patches the head predicts.
+# A window ends in PREDICTION_PATCHES horizon patches the head predicts, then the lookahead.
 PREDICTION_HORIZON_HOURS = 2
 _PATCHES_PER_HOUR = 60 // (PATCH_SIZE * 5)
 PREDICTION_PATCHES = PREDICTION_HORIZON_HOURS * _PATCHES_PER_HOUR
-MAX_SEQ_LEN = MAX_CONTEXT_PATCHES + PREDICTION_PATCHES
+# Masked, never scored: real spline nodes past the last horizon patch (SPEC/inference.md §8.2).
+LOOKAHEAD_PATCHES = 2
+MASKED_PATCHES = PREDICTION_PATCHES + LOOKAHEAD_PATCHES
+MAX_SEQ_LEN = MAX_CONTEXT_PATCHES + MASKED_PATCHES
 
 # q_tau[..., i] indexes QUANTILE_LEVELS[i], assembled around f(anchor_bg).
 
@@ -168,7 +171,7 @@ CURVATURE_LAMBDA = (
 KENDALL_LOGVAR_INIT = 0.0  # init for log_sigma_Q / log_sigma_D; clamped [-7, 7]
 
 # Provenance only: stamped into checkpoint/JSON/descriptor, compared by nothing at load time.
-ARCH_VERSION = "risk-v7"
+ARCH_VERSION = "risk-v8"
 LOSS_SCHEMA = "kendall-pinball-dilate-mse-v7"
 
 # mg/dL hypo/hyper cutoffs, also the CG-EGA/Clarke/TIR regions; TIR mirrors train.py's 70-180.

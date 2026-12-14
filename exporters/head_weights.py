@@ -18,7 +18,7 @@ _LINEARS = (("l0", 0), ("l1", 2), ("l2", 4))
 
 
 def head_tensors(model) -> "list[tuple[str, torch.Tensor]]":
-    """FILE ORDER: each Linear's weight and bias, step_weight (P*S, P+1), spread_growth (P*S, 2N).
+    """FILE ORDER: Linear weights and biases, step_weight (P*S, P+L+1), spread_growth (P*S, 2N).
     Weights stay torch ``(out, in)`` row-major; spread_growth is the normalized table of §8.1."""
     out: list[tuple[str, torch.Tensor]] = []
     for name, idx in _LINEARS:
@@ -52,6 +52,7 @@ def write_head_weights(model, path: str) -> dict[str, Any]:
         "tensors": [{"name": n, "shape": list(t.shape)} for n, t in tensors],
         "note": "head_raw[b,p,s,:] = l2(silu(l1(silu(l0(H[b,p,s]))))), H the step state "
                 "of step s of horizon patch p: row p*S+s of step_weight applied to the "
-                "last PREDICTION_PATCHES + 1 rows of hidden; spread_growth row p*S+s is "
+                "last PREDICTION_PATCHES + LOOKAHEAD_PATCHES + 1 rows of hidden; "
+                "spread_growth row p*S+s is "
                 "that step's per-level spread growth, columns [.75 .9 .95 | .25 .1 .05]",
     }

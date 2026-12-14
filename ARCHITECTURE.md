@@ -25,7 +25,8 @@ and insulin action. A window is a **context** of observed patches, then a
 channels keep their true or announced values. Output: `N_QUANTILES` glucose
 quantiles per 5-minute horizon step.
 
-- The withheld patches are always the window's last `PREDICTION_PATCHES` — in
+- The withheld patches are always the window's last `PREDICTION_PATCHES +
+  LOOKAHEAD_PATCHES`: the horizon, then a lookahead the head never forecasts — in
   training, validation and inference.
 - One model for every hour of the day. No day/night split, no per-patient
   parameter.
@@ -65,7 +66,8 @@ Derived:
 | `N_INPUT_FEATURES` | 4 — `[bg_absolute, carb_intake, insulin_combined, bg_masked]`; the first three are normalized signals |
 | `PATCH_DIM` | `PATCH_SIZE × N_INPUT_FEATURES` |
 | `PREDICTION_PATCHES` | `PREDICTION_HORIZON_HOURS × 60 / (PATCH_SIZE × 5)` |
-| `MAX_SEQ_LEN` | `MAX_CONTEXT_PATCHES + PREDICTION_PATCHES` |
+| `MASKED_PATCHES` | `PREDICTION_PATCHES + LOOKAHEAD_PATCHES` (`LOOKAHEAD_PATCHES = 2`) |
+| `MAX_SEQ_LEN` | `MAX_CONTEXT_PATCHES + MASKED_PATCHES` |
 | `N_QUANTILES` | `len(QUANTILE_LEVELS)`; levels and ascending order fixed by `SPEC/invariants.md` §6 |
 | `N_SPREADS` | 3 per side; the head emits `1 + 2·N_SPREADS` values per step |
 
@@ -77,14 +79,19 @@ context for the 8-hour nocturnal roll.
 
 ## The forecast objective
 
-A window is `T = n_ctx + PREDICTION_PATCHES ≤ MAX_SEQ_LEN` patches. Training draws
+A window is `T = n_ctx + MASKED_PATCHES ≤ MAX_SEQ_LEN` patches. Training draws
 `n_ctx` uniformly in `[MIN_CONTEXT_PATCHES, MAX_CONTEXT_PATCHES]` per sample.
 
 `data.mask_horizon` zeroes glucose and sets `bg_masked` on the last
-`PREDICTION_PATCHES` patches; under the blind policy the dose features also take
-the zero-dose fill. The collate left-pads, so the horizon is every batch row's
-trailing slice and the head reads it by slice. No span sampler, padded head slot or
-validity flag.
+`MASKED_PATCHES` patches; under the blind policy the dose features also take
+the zero-dose fill. The collate left-pads, so the horizon and lookahead are every
+batch row's trailing slice and the head reads them by slice. No span sampler,
+padded head slot or validity flag.
+
+The lookahead's `LOOKAHEAD_PATCHES` patches carry the horizon's dose policy and
+no target. They give the last horizon patch real trunk states to its right, so
+the spline below never repeats the last horizon node. Two cover every step's
+cubic support: the last step of patch `P` reads up to node `P + 2`.
 
 `d = 1..PREDICTION_PATCHES` is the horizon patch number and the bin axis of every
 fan metric. Each window gives one patch per `d`; the 30 / 60 / 90 / 120-minute
@@ -231,12 +238,13 @@ H        = step_states(x)                          # (B, P, S, D_MODEL)
 head_raw = bg_head(H)                              # (B, P, S, C)
 ```
 
-**Step states.** Nodes are `x[:, T-P-1:]` (last context patch plus `P` horizon
-patches). `utils.step_states` gives each step a weighted sum of the `P + 1` nodes,
-weights `model.step_weight`: a fixed `(P·PATCH_SIZE) × (P + 1)` buffer,
-`utils.forecast_step_weights()`, the uniform cubic B-spline with a left neighbour
-and no right one (`bspline_step_weights(P, True, False)`). Every seam is interior
-to the spline, so no jump in value or slope. The head has no position input.
+**Step states.** Nodes are `x[:, T-P-L-1:]` (last context patch, `P` horizon
+patches, `L` lookahead patches). `utils.step_states` gives each step a weighted
+sum of the `P + L + 1` nodes, weights `model.step_weight`: a fixed
+`(P·PATCH_SIZE) × (P + L + 1)` buffer, `utils.forecast_step_weights()`, the
+uniform cubic B-spline with a left neighbour and `L` right ones
+(`bspline_step_weights(P, True, LOOKAHEAD_PATCHES)`). Every seam is interior to
+the spline, so no jump in value or slope. The head has no position input.
 
 The last layer initialises at `std = BG_HEAD_INIT_SCALE`, so step 0 forecasts flat
 persistence at the anchor.
@@ -407,7 +415,7 @@ from the EMA and continues.
 **Checkpoints.** `polyphemus_best.pt` at each new `val_loss_total` minimum;
 independent periodic `polyphemus_step_{N}.pt`. Each holds `training_config`
 (architecture), normalization stats, EMA shadow, weighting module, and the
-`arch_version` (`risk-v7`) / `loss_schema` tags. Resume and the exporter's
+`arch_version` (`risk-v8`) / `loss_schema` tags. Resume and the exporter's
 `load_model` refuse another `arch_version`. No clinically-selected checkpoint:
 risk-space geometry and band-edge detectors already carry the clinical bias.
 
@@ -728,12 +736,12 @@ softmax finite and underflows to the same zero in fp32. The graph is cut at
 `head_raw` `(B, P, S, 1 + 2·N_SPREADS)`; anchor, assembly and decode belong to the
 consumer. It also emits the time-probe logits and `hidden`, every patch's
 final-normed state. `bg_head`'s weights, `step_weight` and `spread_growth` are
-written alongside, so a consumer can take the last `P + 1` rows of `hidden` as
-nodes, apply `step_weight`, run the head outside the graph, and adapt it without
-re-exporting.
+written alongside, so a consumer can take the last `P + L + 1` rows of `hidden`
+as nodes, apply `step_weight`, run the head outside the graph, and adapt it
+without re-exporting.
 
-The descriptor is `schema_version` 2 and names `SPLINE_NODES = P + 1` and the
-spread growth. `load_model` refuses an `arch_version` other than
+The descriptor is `schema_version` 2 and names `LOOKAHEAD_PATCHES`,
+`SPLINE_NODES = P + L + 1` and the spread growth. `load_model` refuses an `arch_version` other than
 `config.ARCH_VERSION`. Each engine module checks on host that the modified forward
 matches the stock `head_raw` for a plain forecast and for a context gap.
 
@@ -743,7 +751,7 @@ matches the stock `head_raw` for a plain forecast and for a context gap.
 Computed, never targeted. Per block: FFN `3 · D_MODEL · FFN_DIM` and attention
 `4 · D_MODEL²` dominate; norms are negligible. Times `N_LAYERS`, plus patch
 embedding and both heads. The glucose head shares weights across steps, so horizon
-length enters only via `step_weight`, `P · PATCH_SIZE · (P + 1)`.
+length enters no parameter: `step_weight` and `spread_growth` are buffers.
 
 `resize_model.py` with no flags builds the model on the `meta` device and prints
 the architecture and its exact count.

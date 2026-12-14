@@ -79,9 +79,10 @@ Every dimension is in `config.py`; `resize_model.py` rewrites it.
 
 ## Forecast objective
 
-A window is 24–168 hours of context plus a two-hour horizon (the last
-`PREDICTION_PATCHES` patches). Horizon patches withhold glucose and set a bit
-saying so; carbohydrate and insulin keep their announced values. The head emits
+A window is 24–168 hours of context, a two-hour horizon (`PREDICTION_PATCHES`
+patches), then a one-hour lookahead (`LOOKAHEAD_PATCHES`) that is never
+forecast. Both withhold glucose and set a bit saying so; carbohydrate and insulin
+keep their announced values. The head emits
 a fan for every horizon patch in one pass. There is no other task.
 
 On a simulator-cache sample the horizon is the row's behaviour-off
@@ -242,7 +243,7 @@ row whose boundary bolus exceeds `U` redraws over the other three arms.
 `bolus_carbs`, validation and calibration are never capped, so capped and
 uncapped runs score on the same windows.
 
-Checkpoints are stamped `arch_version` `risk-v7`; resume and export refuse any
+Checkpoints are stamped `arch_version` `risk-v8`; resume and export refuse any
 other.
 
 
@@ -513,14 +514,14 @@ The graph:
 - runs one fixed sequence length; `--seq-len` exports a shorter, cheaper window;
 - takes the patches and an additive float attention mask built outside it
   (horizon and flagged gaps masked);
-- reads the head from the last `PREDICTION_PATCHES` rows and is cut at the raw
+- reads the head from the `PREDICTION_PATCHES` rows before the lookahead and is cut at the raw
   head output;
 - also emits every patch's trunk hidden state, so with the head weights written
   beside it a consumer can rebuild step states and re-run or adapt the head
   without re-exporting;
 - leaves anchor, softplus and floor, inverse transform and quantile assembly
   outside; the descriptor (`schema_version` 2) is the sole contract for them;
-- refuses a checkpoint not stamped `risk-v7`.
+- refuses a checkpoint not stamped `risk-v8`.
 
 Contract:
 [polyphemus-common/SPEC/inference.md](https://github.com/0xdeadf1sh/polyphemus-common/blob/main/SPEC/inference.md).

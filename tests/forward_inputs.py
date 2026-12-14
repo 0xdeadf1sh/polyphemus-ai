@@ -8,8 +8,8 @@ from config import (
     MIN_CONTEXT_PATCHES,
     N_INPUT_FEATURES,
     NON_MASKABLE_FEATS,
+    MASKED_PATCHES,
     PATCH_DIM,
-    PREDICTION_PATCHES,
 )
 from data import BG_MASKED_FEAT
 import utils
@@ -31,7 +31,7 @@ def right_edge_inputs(
     anchor_mgdl: float = 120.0, seed: int | None = None,
     all_true_mask: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """``(patches, attn_mask, anchor_bg)``; the horizon is the last ``PREDICTION_PATCHES``."""
+    """``(patches, attn_mask, anchor_bg)``; horizon and lookahead: the last ``MASKED_PATCHES``."""
     return gap_inputs([[] for _ in range(B)], n_ctx, anchor_mgdl, seed, all_true_mask)
 
 
@@ -44,7 +44,7 @@ def gap_inputs(
     if n_ctx is None:
         n_ctx = MIN_CONTEXT_PATCHES
     B = len(gaps_per_row)
-    T = n_ctx + PREDICTION_PATCHES
+    T = n_ctx + MASKED_PATCHES
     gen = None
     if seed is not None:
         gen = torch.Generator().manual_seed(seed)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from config import HEAD_DIM, PREDICTION_PATCHES, MAX_SEQ_LEN
+from config import HEAD_DIM, PREDICTION_PATCHES, LOOKAHEAD_PATCHES, MASKED_PATCHES, MAX_SEQ_LEN
 from model import T1DMAI, build_rope_cache
 from utils import create_attention_mask_from_visible, step_states
 
@@ -45,7 +45,8 @@ class HeadRawForward(nn.Module):
 
         hidden = m.final_norm(x)
         head_raw = m.bg_head(step_states(hidden, m.step_weight))
-        time_logits = m.time_head(hidden[:, T - PREDICTION_PATCHES:])  # (B, P, N_BINS)
+        # (B, P, N_BINS): the horizon's rows, never the lookahead's.
+        time_logits = m.time_head(hidden[:, T - MASKED_PATCHES:T - LOOKAHEAD_PATCHES])
         return head_raw, time_logits, hidden
 
 
@@ -71,10 +72,10 @@ def window_labels(
     n_ctx: int,
     gaps: "list[int] | None" = None,
     T: int = MAX_SEQ_LEN,
-    p: int = PREDICTION_PATCHES,
+    p: int = MASKED_PATCHES,
 ) -> "tuple[torch.Tensor, torch.Tensor]":
     """Label a left-padded fixed-T window -> (visible, is_pad).
-    Layout: [0,pad0) padding, [pad0,T-p) the n_ctx context, [T-p,T) the horizon, always withheld.
+    Layout: [0,pad0) padding, [pad0,T-p) the n_ctx context, [T-p,T) horizon+lookahead, withheld.
     ``gaps``: context patches with no CGM, by padded position; never the last context patch."""
     c = T - p
     assert 1 <= n_ctx <= c, f"n_ctx must be in [1, {c}], got {n_ctx}"
@@ -95,7 +96,7 @@ def build_struct_mask(
     neg_fill: float = NEG_FILL,
     dtype: torch.dtype = torch.float32,
 ) -> torch.Tensor:
-    """Struct mask of a gap-free window: the horizon is the only withheld span."""
+    """Struct mask of a gap-free window: horizon and lookahead are the only withheld span."""
     visible, is_pad = window_labels(n_ctx, None, T)
     return build_struct_mask_from_visible(visible, is_pad, neg_fill, dtype)
 
@@ -133,6 +134,7 @@ def load_model(ckpt_path: str) -> "tuple[T1DMAI, dict]":
     for cfg_name, tc_key in (
         ("D_MODEL", "d_model"), ("N_LAYERS", "n_layers"), ("N_HEADS", "n_heads"),
         ("PATCH_SIZE", "patch_size"), ("PREDICTION_PATCHES", "prediction_patches"),
+        ("LOOKAHEAD_PATCHES", "lookahead_patches"),
         ("MAX_CONTEXT_PATCHES", "max_context_patches"),
         ("MIN_CONTEXT_PATCHES", "min_context_patches"),
     ):

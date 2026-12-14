@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from config import N_INPUT_FEATURES, PREDICTION_PATCHES
+from config import N_INPUT_FEATURES, MASKED_PATCHES
 
 GAP_SEED = 20261208
 
@@ -102,7 +102,7 @@ def test_a_gap_withholds_bg_and_keeps_logged_doses(blind):
     _, attn = _pad_and_mask([g], [0], len(g), torch.zeros(1, len(g), dtype=torch.bool))
     visible = ~bit
     assert not bool(attn[0][visible][:, gaps].any()), 'a visible row reads a gap'
-    assert bool(visible[n_ctx - 1]) and int(bit[-PREDICTION_PATCHES:].sum()) == PREDICTION_PATCHES
+    assert bool(visible[n_ctx - 1]) and int(bit[-MASKED_PATCHES:].sum()) == MASKED_PATCHES
 
 
 def test_mask_context_gaps_refuses_the_anchor_patch():

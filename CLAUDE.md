@@ -72,9 +72,12 @@ The whole pipeline lives in exactly three spaces, crossed by exactly two bridge 
 there, or `zero_dose_fill` under the blind policy. The head emits a quantile fan for every
 horizon patch.
 
-- **The horizon is the window's last `PREDICTION_PATCHES` patches, always.** `data.mask_horizon`
-  writes it (bg zeroed, bit set, doses blinded on request); the collate left-pads, so the horizon
-  is the trailing slice of every batch row whatever its `n_ctx`.
+- **A window ends in the horizon, then the lookahead, always.** The trailing `MASKED_PATCHES =
+  PREDICTION_PATCHES + LOOKAHEAD_PATCHES` patches are masked; `data.mask_horizon` writes all of
+  them (bg zeroed, bit set, doses blinded on request), and the collate left-pads, so they are the
+  trailing slice of every batch row whatever its `n_ctx`. The head forecasts and the loss scores
+  only the first `PREDICTION_PATCHES`. The `LOOKAHEAD_PATCHES` (2) after them follow the horizon's
+  dose policy and exist only as real spline nodes past the last horizon patch (§8.2).
 - **The anchor is one value per window:** the last step of the last context patch
   (`data.anchor_step`), raw mg/dL, reaching the model as `(B,)`. That patch is always visible.
 - **The `bg_masked` bit also marks a CGM gap in the context** (training windows, finetune
@@ -97,7 +100,7 @@ horizon patch.
 
 - **Capacity.** `D_MODEL = 16`, `N_LAYERS = 16`, `N_HEADS = 1`, `FFN_DIM = 1×D_MODEL`,
   `BG_HEAD_HIDDEN = 1×D_MODEL` — 31,977 parameters under `events` at a 2 h horizon and one buffer,
-  `spread_tie_beta`. `ARCH_VERSION = 'risk-v7'`. Don't bake those numbers into other code or comments: `resize_model.py`
+  `spread_tie_beta`. `ARCH_VERSION = 'risk-v8'`. Don't bake those numbers into other code or comments: `resize_model.py`
   rewrites them, preserving `HEAD_DIM = D_MODEL // N_HEADS` and the symbolic `FFN_DIM = k·D_MODEL` /
   `BG_HEAD_HIDDEN = k·D_MODEL` relations.
 - **Patch = 6 timesteps = 30 min.** Patches are the attention/loss unit; the BG head emits
@@ -190,9 +193,10 @@ horizon patch.
   1 + 2·N_SPREADS)`, `N_SPREADS = 3`) run on every 5-minute STEP state, not on the patch
   state: `H = utils.step_states(x)` `(B, P, S, D_MODEL)` off the post-`final_norm`
   `x`, then `head_raw = bg_head(H)`.
-  - **The step state is a FIXED linear map over node tokens** — the last context patch and the
-    `P` horizon patches, `x[:, T-P-1:]`. `model.step_weight` is a `(P·S, P+1)` buffer holding
-    `utils.forecast_step_weights()` (`bspline_step_weights(P, True, False)`, no RNG draw),
+  - **The step state is a FIXED linear map over node tokens** — the last context patch, the `P`
+    horizon patches and the `L` lookahead patches, `x[:, T-P-L-1:]`. `model.step_weight` is a
+    `(P·S, P+L+1)` buffer holding `utils.forecast_step_weights()`
+    (`bspline_step_weights(P, True, LOOKAHEAD_PATCHES)`, no RNG draw),
     passed to `step_states(x, self.step_weight)`; no optimizer owns it. The head file ships it
     after the MLP's tensors, and the descriptor's `head.decoder` is `learned-step-weights` — a
     consumer must read it, never rebuild the spline.
@@ -279,7 +283,7 @@ horizon patch.
 - **`sim_dose_reference.py` owns the probe's dose definitions AND the table's every `ref`.** `_CF_LADDER`, `_CF_ONSET_MGDL`, `_CF_PRE_ACTION_STEPS`, `_CF_LINEARITY_FLOOR_MGDL`, `_cf_bolus_curve`, `_cf_onset_step`, `_cf_median` live there and train.py imports them, so probe and reference cannot drift. It measures the simulator's own answer by `copy.deepcopy`ing the simulator at 240 `cache_simulator.simulate_to_boundary` boundaries, `behaviour_enabled = False`, one injected arm against an undosed twin with identical noise, and divides the 120-minute difference by the same curve mass the probe uses. Output is `sim_dose_reference.json` beside `normalization_stats.json`: per figure a median (a mean for `cf_insulin_preaction_dbg`, matching the probe) with p10–p90 and n, stamped with the polyphemus-sim commit. The table reads its `ref` from there and renders **`ref unknown`** when the file is absent — never a literal. The same file carries `median_roughness` / `median_roughness_far` of the **noise-free expected tail** (the four arms re-run with `sim.rng` wrapped so every `normal` draw returns its own mean; `bg_observed`, since that is what the model predicts), and those are the two roughness rows' targets. **Regenerate after ANY polyphemus-sim change**: `python sim_dose_reference.py --rows 240 --workers 8`.
 - **One rescue metric per side, and it names its reference.** `train._run_paired_rescue_probe` builds a row's `none` sample beside its dosed twin — `carbs` for the low side, `bolus` for the high (`ARM_RESCUE_SIDES`) — sharing context, width and mask, so only the boundary dose differs. Of the rows whose `none` tail crosses the threshold past `ARM_RESCUE_LAG_STEPS`, it reports the share whose dosed tail does not, once off the truth and once off the model. Columns are `arm_rescue_{low,high}_{true,model}_{share,n}`; both lines print under the tail-arm box. Cache-only: an on-the-fly row re-simulates twice for no new arm.
 - **Time-of-day probe (co-trains the trunk; PER-PATCH categorical).** A 2-layer SiLU MLP over EVERY horizon patch's hidden state (no mean-pool) emits `time_pred (B, P, TIME_PROBE_N_BINS)` circular hour-of-day logits, so every horizon representation the BG head also reads is forced to encode the absolute clock. It is **built under a saved/restored RNG state and re-inited LAST in `_init_weights`**, so every forecast-weight RNG draw is byte-identical with or without it (regression-tested by `test_probe_construction_preserves_forecast_init_rng`). With `TIME_PROBE_DETACH = False` its loss co-trains the shared trunk; the forward VALUE of `q_tau`/`median` is unchanged either way, since the head never feeds them. `TIME_PROBE_N_BINS = round(24 / PREDICTION_HORIZON_HOURS)` and `TIME_PROBE_BIN_HOURS` tiles 24 h exactly. **Row `p`'s hour target is `bg_formula_data['slot_hour'][:, p]`, the true hour of horizon patch `p`.** Loss = per-patch CE against a wrapped-Gaussian circular soft label (`utils.time_of_day_bin_ce`, `TIME_PROBE_LABEL_SMOOTH_BINS`; `<=0` ⇒ one-hot), plus a separate teacher-forced **cross-window** penalty (`TIME_PROBE_CROSS_WINDOW_WEIGHT`) coupling consecutive INDEPENDENT-forward windows: `data.py` ships `batch['next_window']`, train.py runs a 2nd forward on it, and `utils.time_cross_window_consistency_loss` rotates window k's origin resultant by `2π·PREDICTION_HORIZON_HOURS/24` and matches window k+1's in the raw `(cos, sin)` plane (atan2-free). Both terms are scaled by `TIME_PROBE_LOSS_WEIGHT` in the TRAINING backward ONLY — never in `risk_total_loss`, `val_loss_total` or checkpoint selection. **Decode** via `utils.time_of_day_decode_bins(logits, n_bins) -> (hour, R)`: softmax, probability-weighted resultant, `hour = atan2(sin, cos)`, `R = hypot(cos, sin) ∈ [0,1]` as the confidence. Reported: `tod_mae_h` / `tod_acc_*` / `tod_conf`, the clock-reliability rows `tod_bias_h` / `tod_std_h` / `tod_p90_h` / `tod_gross_rate` / `tod_mae_hiconf`, and the jump witnesses `tod_jump_h` and `tod_xwin_jump_h`. These need the full residual distribution, so `_run_validation` accumulates per-sample arrays and finalizes once; circular stats via `utils.circular_bias_hours` / `circular_std_hours` (naive angle averaging breaks at the 24 h wrap). **Clock-face surfaces** are diagnostic-only: `inference.predict` / `predict_what_if` / `predict_rolling` take a trailing opt-in `return_time=False` whose default adds no key. The geometry lives in ONE tested numpy place — `utils.aggregate_origin_belief` and `utils.clock_wedge_geometry` — consumed by two thin no-math adapters, `gui_renderer.draw_clock_face` (pygame) and `clock_face.draw_clock_axis` (matplotlib).
-- **Checkpoint selection (single "best" snapshot).** `polyphemus_best.pt` is saved on the minimum `val_loss_total` (= `risk_total_loss` on the validation forward); the periodic `polyphemus_step_{N}.pt` snapshots are independent. Loaders also accept the pre-rename `t1dmai_*.pt` names (`utils.best_checkpoint`), since older runs on disk carry them. There is no clinical-composite selector. The checkpoint carries `arch_version` (`risk-v7`) and `loss_schema` as provenance; `exporters.modified_forward.load_model` refuses any other `arch_version`.
+- **Checkpoint selection (single "best" snapshot).** `polyphemus_best.pt` is saved on the minimum `val_loss_total` (= `risk_total_loss` on the validation forward); the periodic `polyphemus_step_{N}.pt` snapshots are independent. Loaders also accept the pre-rename `t1dmai_*.pt` names (`utils.best_checkpoint`), since older runs on disk carry them. There is no clinical-composite selector. The checkpoint carries `arch_version` (`risk-v8`) and `loss_schema` as provenance; `exporters.modified_forward.load_model` refuses any other `arch_version`.
 - **CSV/log keys.** `training_log.csv` carries `loss_total`, `loss_Q`, `loss_D` (with `loss_D_shape` / `loss_D_tdi`), `loss_M`, `loss_C`, and the two Kendall-Gal weights `log_sigma_Q` / `log_sigma_D`, at `LOG_INTERVAL` cadence with an EMA-smoothed total. `validation_log.csv` carries the forecast columns, the diagnostics above and the `cf_*` / `conf_*` blocks. Update the header AND the row writer together.
 - **Conformal-calibration partition — ACTIVE.** A third `T1DMAIDataset` on a disjoint seed band (`master_seed + CALIBRATION_RESERVE_SEED_OFFSET`, disjoint from the train hashed seeds and from normalization's own offset band) feeds split-conformal recalibration of the BG bands. It touches neither the loss nor the headline validation metrics.
 - **Conformal layer (`conformal.py`, pure numpy, mg/dL).** `fit_quantile_conformal(cal_q (N,S,K), cal_true (N,S), levels, median_idx) -> delta (S,K)` — per-(step, quantile) ASYMMETRIC split-conformal: `delta[s,k]` is the side-aware empirical τ-quantile of the residual `true − q_k` (`_conformal_offset`: `ceil((n+1)τ)` for an UPPER edge τ≥0.5, `floor((n+1)τ)` for a LOWER edge τ<0.5 — `ceil` on a lower edge is anti-conservative). `apply_quantile_conformal` adds `delta` and re-enforces the three LOAD-BEARING invariants (unit-tested): MEDIAN held FIXED, fan kept MONOTONE, all-zero delta = identity. The delta is mg/dL (downstream of `f_inv`) and must be RE-FIT per target distribution — validity rests on cal/test exchangeability.
@@ -309,7 +313,7 @@ contract (`polyphemus-common/SPEC/inference.md`):
 
 It emits three outputs in a fixed order: `head_raw`, `time_logits`, and `hidden` — the
 final-normed hidden state of EVERY patch. `exporters/head_weights.py` writes `bg_head` and `step_weight` beside the
-artifact as a flat fp32 file with a sha256, so a consumer takes the last `P + 1` rows of `hidden`
+artifact as a flat fp32 file with a sha256, so a consumer takes the last `P + L + 1` rows of `hidden`
 as the nodes, applies `step_weight` and reproduces `head_raw`, with an adapter free to act on the node states
 ahead of the step map; the export checks that reproduction on every run.
 

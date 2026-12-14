@@ -229,7 +229,7 @@ def test_masked_set_always_conditioned():
     """On the horizon bg is zeroed while carb and insulin keep their announced values."""
     from data import BG_MASKED_FEAT, _build_sample, row_trajectory, simulate_row
     from config import (PATCH_SIZE, N_INPUT_FEATURES, PATCH_DIM, CHANNEL_TO_FEAT,
-                        PREDICTION_PATCHES)
+                        PREDICTION_PATCHES, MASKED_PATCHES)
     from normalization import CHANNEL_NAMES, normalize
 
     assert CHANNEL_TO_FEAT == {0: 1, 1: 2}, "carb -> feat1, insulin -> feat2"
@@ -251,8 +251,8 @@ def test_masked_set_always_conditioned():
         "bg_masked must be a per-patch bit"
     masked = bit[:, 0] > 0.5
     n_ctx = int(s['n_context_patches'])
-    assert np.array_equal(np.flatnonzero(masked), np.arange(n_ctx, n_ctx + PREDICTION_PATCHES)), \
-        "the masked set must be exactly the trailing PREDICTION_PATCHES"
+    assert np.array_equal(np.flatnonzero(masked), np.arange(n_ctx, n_ctx + MASKED_PATCHES)), \
+        "the masked set must be exactly the trailing MASKED_PATCHES"
 
     carb_feat = CHANNEL_TO_FEAT[0]
     insulin_feat = CHANNEL_TO_FEAT[1]
@@ -303,7 +303,7 @@ def test_pick_pred_start_step_uniform():
 
 def test_collation_padding():
     from data import T1DMAIDataset, collate_fn
-    from config import PREDICTION_PATCHES, PATCH_DIM
+    from config import MASKED_PATCHES, PATCH_DIM
 
     stats = _get_stats()
     dataset = T1DMAIDataset(master_seed=42, total_steps=10, batch_size=4, normalization_stats=stats)
@@ -325,7 +325,7 @@ def test_collation_padding():
 
     for i in range(B):
         n_ctx = samples[i]['n_context_patches']
-        n_total = n_ctx + PREDICTION_PATCHES
+        n_total = n_ctx + MASKED_PATCHES
         n_pad = T - n_total
         if n_pad > 0:
             assert (patches[i, :n_pad] == 0).all(), f"Padding not zeroed for sample {i}"
@@ -340,7 +340,7 @@ def test_collation_padding():
 def test_next_window_batch_shape_and_space():
     """The pred zone of ``next_window`` must keep bg zeroed, or future bg leaks."""
     from data import T1DMAIDataset, collate_fn
-    from config import (PREDICTION_PATCHES, PATCH_DIM, N_INPUT_FEATURES,
+    from config import (PREDICTION_PATCHES, MASKED_PATCHES, PATCH_DIM, N_INPUT_FEATURES,
                         NON_MASKABLE_FEATS,
                         TIME_PROBE_ENABLED, TIME_PROBE_CROSS_WINDOW_WEIGHT)
 
@@ -375,8 +375,8 @@ def test_next_window_batch_shape_and_space():
     import polyphemus_sim.simulator as sim
     from data import BG_MASKED_FEAT
     nw_bit = nw['patches'][..., BG_MASKED_FEAT::N_INPUT_FEATURES][..., 0] > 0.5
-    assert bool(nw_bit[:, max_T - PREDICTION_PATCHES:].all()) and \
-        int(nw_bit.sum()) == B * PREDICTION_PATCHES, \
+    assert bool(nw_bit[:, max_T - MASKED_PATCHES:].all()) and \
+        int(nw_bit.sum()) == B * MASKED_PATCHES, \
         "the shifted window's masked set is its own trailing horizon"
 
     # A boundary row shifts the pair back one horizon, which the context always has room for.
@@ -389,7 +389,7 @@ def test_next_window_batch_shape_and_space():
         "next_window last_bg must be physical mg/dL"
 
     grid = nw['patches'].reshape(B, max_T, PATCH_DIM // N_INPUT_FEATURES, N_INPUT_FEATURES)
-    pred_grid = grid[:, max_T - PREDICTION_PATCHES:, :, :]
+    pred_grid = grid[:, max_T - MASKED_PATCHES:, :, :]
     for feat_idx in NON_MASKABLE_FEATS:
         assert (pred_grid[..., feat_idx] == 0.0).all(), \
             f"shifted pred zone leaked a non-zero feat {feat_idx} (bg must stay zeroed)"

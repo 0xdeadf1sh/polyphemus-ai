@@ -64,7 +64,7 @@ def build_case(name: str, model, stats, n_ctx: int, gaps=None,
     n_ch = len(CHANNEL_NAMES)
 
     T = cfg.MAX_SEQ_LEN
-    p = cfg.PREDICTION_PATCHES
+    p = cfg.MASKED_PATCHES
     pad0 = T - n_ctx - p
     gaps = sorted(int(g) for g in (gaps or []))
     assert all(0 <= g < n_ctx - 1 for g in gaps), "a gap must sit left of the anchor patch"
@@ -118,7 +118,8 @@ def build_case(name: str, model, stats, n_ctx: int, gaps=None,
         # fixed pseudo-random head: the decode runs with no model in the loop
         g = torch.Generator().manual_seed(20260818)
         head_raw = torch.randn(
-            1, p, cfg.PATCH_SIZE, 1 + 2 * cfg.N_SPREADS, generator=g, dtype=torch.float32,
+            1, cfg.PREDICTION_PATCHES, cfg.PATCH_SIZE, 1 + 2 * cfg.N_SPREADS, generator=g,
+            dtype=torch.float32,
         ) * 0.4
     else:
         captured: dict[str, torch.Tensor] = {}
@@ -262,6 +263,7 @@ def main() -> None:
         "patch_size": cfg.PATCH_SIZE,
         "n_input_features": cfg.N_INPUT_FEATURES,
         "prediction_patches": cfg.PREDICTION_PATCHES,
+        "lookahead_patches": cfg.LOOKAHEAD_PATCHES,
         "normalization_stats": stats,
         # normalize is fp32, consumer fp64-rounded-once: ulps apart in ln(g)^p, not bit-identity.
         "tolerances": {"patches": 5e-6, "anchor": 1e-3, "risk": 1e-8, "head_raw_from_hidden": 1e-5},

@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 from config import (
-    PREDICTION_PATCHES, PATCH_SIZE, N_INPUT_FEATURES, N_QUANTILES, N_SPREADS,
+    PREDICTION_PATCHES, MASKED_PATCHES, PATCH_SIZE, N_INPUT_FEATURES, N_QUANTILES, N_SPREADS,
     MAX_CONTEXT_PATCHES,
     CHANNEL_TO_FEAT, MASKABLE_FEATS, QUANTILE_LEVELS,
     TIME_PROBE_N_BINS,
@@ -68,11 +68,11 @@ def _assert_mask_announced(patches: torch.Tensor) -> torch.Tensor:
         f"{BG_MASKED_FEAT} must agree"
     )
     masked = bits[..., 0] > 0.5
-    assert bool(masked[:, -PREDICTION_PATCHES:].all()), (
-        f"feat {BG_MASKED_FEAT} leaves a horizon patch unflagged — it would be "
+    assert bool(masked[:, -MASKED_PATCHES:].all()), (
+        f"feat {BG_MASKED_FEAT} leaves a horizon or lookahead patch unflagged — it would be "
         f"announced as an observed reading"
     )
-    assert not bool(masked[:, -PREDICTION_PATCHES - 1].any()), (
+    assert not bool(masked[:, -MASKED_PATCHES - 1].any()), (
         "the last context patch is flagged bg_masked — the anchor is read off it"
     )
     return masked
@@ -94,14 +94,14 @@ def _build_patches_tensor(
     ctx_patches = context.reshape(n_ctx, PATCH_SIZE * N_INPUT_FEATURES)
 
     # bg stays 0 (predicted); MASKABLE_FEATS dose slots seed normalize(0), not z=0 (phantom dose).
-    pred_features = torch.zeros(PREDICTION_PATCHES, PATCH_SIZE, N_INPUT_FEATURES)
+    pred_features = torch.zeros(MASKED_PATCHES, PATCH_SIZE, N_INPUT_FEATURES)
     if normalization_stats is not None:
         zero_raw = normalize(
             np.zeros((1, len(CHANNEL_NAMES)), dtype=np.float32), normalization_stats,
         )[0]
         for feat_idx in MASKABLE_FEATS:
             pred_features[:, :, feat_idx] = float(zero_raw[feat_idx])
-    pred_patches = pred_features.reshape(PREDICTION_PATCHES, PATCH_SIZE * N_INPUT_FEATURES)
+    pred_patches = pred_features.reshape(MASKED_PATCHES, PATCH_SIZE * N_INPUT_FEATURES)
 
     # Same ch_idx -> feat mapping as data.py.
     if overrides:
@@ -109,10 +109,14 @@ def _build_patches_tensor(
             if ch_idx not in CHANNEL_TO_FEAT:
                 continue
             feat_idx = CHANNEL_TO_FEAT[ch_idx]
-            # override_vals: (PREDICTION_PATCHES, PATCH_SIZE)
+            # (n, PATCH_SIZE) from the first horizon patch; patches past n keep the baseline.
+            n = override_vals.shape[0]
+            assert n <= MASKED_PATCHES and override_vals.shape[1:] == (PATCH_SIZE,), (
+                f"override for channel {ch_idx} is {tuple(override_vals.shape)}; "
+                f"expected (n <= {MASKED_PATCHES}, {PATCH_SIZE})")
             for t in range(PATCH_SIZE):
                 flat_col = t * N_INPUT_FEATURES + feat_idx
-                pred_patches[:, flat_col] = override_vals[:, t]
+                pred_patches[:n, flat_col] = override_vals[:, t]
 
     # ``cat`` allocates, so the writes below never reach back into the caller's context.
     patches = torch.cat([ctx_patches, pred_patches], dim=0)
@@ -179,7 +183,7 @@ def predict(
     conformal_delta: np.ndarray | None = None,
     return_time: bool = False,
 ) -> dict[str, torch.Tensor]:
-    """Standard prediction: one forward pass forecasting the trailing PREDICTION_PATCHES.
+    """Standard prediction: one forward pass forecasting the PREDICTION_PATCHES after the context.
     RISK-space q_tau/median; mg/dL median_bg/bands/last_bg only with normalization_stats."""
     del patient_seed  # unused by the model
     if device is None:
@@ -436,8 +440,9 @@ def predict_rolling(
                 if ch_idx not in CHANNEL_TO_FEAT:
                     continue
                 feat_idx = CHANNEL_TO_FEAT[ch_idx]
-                new_ctx_patches[:, :, feat_idx] = torch.from_numpy(
-                    norm_vals.astype(np.float32)
+                n = min(int(norm_vals.shape[0]), PREDICTION_PATCHES)
+                new_ctx_patches[:n, :, feat_idx] = torch.from_numpy(
+                    norm_vals[:n].astype(np.float32)
                 )
 
         # Slide the window so context never exceeds MAX_CONTEXT_PATCHES (attn mask shape).

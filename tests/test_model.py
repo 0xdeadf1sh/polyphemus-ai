@@ -151,10 +151,10 @@ def test_forward_variable_context():
 def test_attention_mask_pred_bidirectional():
     """Context->prediction stays blocked so no future leaks into the context."""
     from utils import create_attention_mask
-    from config import PREDICTION_PATCHES
+    from config import MASKED_PATCHES
 
     n_ctx = 5
-    n_pred = PREDICTION_PATCHES
+    n_pred = MASKED_PATCHES
     mask = create_attention_mask(n_ctx, n_pred)
 
     pred_block = mask[n_ctx:, n_ctx:]
@@ -168,16 +168,16 @@ def test_attention_mask_pred_bidirectional():
 
 def test_rope_positions():
     from model import T1DMAI
-    from config import PATCH_DIM, MAX_SEQ_LEN, MIN_CONTEXT_PATCHES, PREDICTION_PATCHES
+    from config import PATCH_DIM, MAX_SEQ_LEN, MIN_CONTEXT_PATCHES, MASKED_PATCHES
     model = T1DMAI()
     seq_lens = [
-        MIN_CONTEXT_PATCHES + PREDICTION_PATCHES,
+        MIN_CONTEXT_PATCHES + MASKED_PATCHES,
         2 * MIN_CONTEXT_PATCHES,
         MAX_SEQ_LEN // 2,
         MAX_SEQ_LEN,
     ]
     for T in seq_lens:
-        inputs = right_edge_inputs(1, n_ctx=T - PREDICTION_PATCHES, seed=T,
+        inputs = right_edge_inputs(1, n_ctx=T - MASKED_PATCHES, seed=T,
                                    all_true_mask=True)
         with torch.no_grad():
             q_tau, _ = model(*inputs)

@@ -32,7 +32,7 @@ class Attribution:
     span: tuple[int, int]      # (start_patch, length) the maps explain
     slot_patches: np.ndarray   # (P,) patch index of every slot that span owns
     masked_patches: np.ndarray # (M,) every masked patch of the window, all spans
-    n_ctx: int                 # context patches; the window is n_ctx + PREDICTION_PATCHES
+    n_ctx: int                 # context patches; the window is n_ctx + MASKED_PATCHES
     window_offset: int         # this window's patch 0, on the caller's own patch axis
     anchor_patch: int          # context patch the span's anchor was read from
     anchor_in_graph: bool      # False if the anchor's own term had to be dropped

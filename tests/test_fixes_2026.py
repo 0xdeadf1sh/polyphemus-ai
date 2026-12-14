@@ -244,7 +244,7 @@ def test_train_inference_anchor_identical():
     import numpy as np
     from utils import last_bg_mgdl_from_context
     from data import _build_sample, anchor_step, row_trajectory, simulate_row
-    from config import PATCH_SIZE, N_INPUT_FEATURES, PREDICTION_PATCHES
+    from config import PATCH_SIZE, N_INPUT_FEATURES, MASKED_PATCHES
     from polyphemus_sim.simulator import BG_CLAMP_MIN, BG_CLAMP_MAX
     from normalization import load_normalization_stats, NORM_STATS_FILE
 
@@ -264,7 +264,7 @@ def test_train_inference_anchor_identical():
                                boundary=True)
         n_ctx = int(sample['n_context_patches'])
         bf = sample['bg_formula_data']
-        seq_len = n_ctx + PREDICTION_PATCHES
+        seq_len = n_ctx + MASKED_PATCHES
         window = sample['patches'].reshape(seq_len, PATCH_SIZE, N_INPUT_FEATURES)
 
         # a boundary window ends the row, so its anchor step is a fixed offset from the end

@@ -11,7 +11,7 @@ from polyphemus_sim.simulator import BG_CLAMP_MIN
 
 from config import (
     D_MODEL, N_LAYERS, N_HEADS, HEAD_DIM, FFN_DIM,
-    PATCH_DIM, PATCH_SIZE, PREDICTION_PATCHES,
+    PATCH_DIM, PATCH_SIZE, PREDICTION_PATCHES, LOOKAHEAD_PATCHES,
     ROPE_BASE, BG_HEAD_HIDDEN, N_SPREADS, BG_HEAD_INIT_SCALE,
     TIME_PROBE_ENABLED, TIME_PROBE_HIDDEN, TIME_PROBE_DETACH, TIME_PROBE_INIT_SCALE,
     TIME_PROBE_N_BINS, SPREAD_TIE_BETA,
@@ -247,7 +247,7 @@ class T1DMAI(nn.Module):
         anchor_bg: torch.Tensor,
         return_time: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor] | tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-        """patches (B, T, PATCH_DIM), the horizon its last PREDICTION_PATCHES; anchor_bg (B,) mg/dL.
+        """patches (B, T, PATCH_DIM) ending in the horizon then the lookahead; anchor_bg (B,) mg/dL.
         Returns q_tau (B, P, S, N_QUANTILES) and median (B, P, S), risk space;
         return_time appends (B, P, TIME_PROBE_N_BINS) logits or None."""
         B, T, _ = patches.shape
@@ -279,7 +279,7 @@ class T1DMAI(nn.Module):
 
         x = self.final_norm(x)
 
-        # The collate left-pads, so the horizon is the last P patches of every row.
+        # The collate left-pads, so every row ends in the horizon then the lookahead.
         h_steps = step_states(x, self.step_weight)       # (B, P, PATCH_SIZE, D_MODEL)
         head_raw = self.bg_head(h_steps)
         assert head_raw.shape == (
@@ -294,7 +294,7 @@ class T1DMAI(nn.Module):
         time_pred = None
         if self.time_head is not None:
             # Every horizon patch's state, no mean-pool, forces it to encode the absolute clock.
-            pred = x[:, T - P:]
+            pred = x[:, T - P - LOOKAHEAD_PATCHES:T - LOOKAHEAD_PATCHES]
             h = pred if not TIME_PROBE_DETACH else pred.detach()
             time_pred = self.time_head(h)
         return q_tau, median, time_pred

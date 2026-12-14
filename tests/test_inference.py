@@ -326,3 +326,32 @@ def test_predict_rolling_return_time_contract():
     else:
         assert tp is None
         print("\n[DUMP] rolling return_time | probe disabled, time_pred is None")
+
+
+def test_overrides_cover_the_lookahead_or_leave_it_at_baseline():
+    """A P-row override leaves the lookahead at normalize(0); a P+L-row one fills it."""
+    import pytest
+    from config import (CHANNEL_TO_FEAT, LOOKAHEAD_PATCHES, MASKED_PATCHES, N_INPUT_FEATURES,
+                        PATCH_SIZE, PREDICTION_PATCHES)
+    from inference import _build_patches_tensor
+    from normalization import CHANNEL_NAMES, normalize
+
+    stats = _get_stats()
+    ctx = _make_context()
+    n_ctx = ctx.shape[0]
+    feat = CHANNEL_TO_FEAT[0]
+    base = float(normalize(np.zeros((1, len(CHANNEL_NAMES)), dtype=np.float32), stats)[0, feat])
+
+    def carb_cells(n_rows: int) -> torch.Tensor:
+        ov = {0: torch.full((n_rows, PATCH_SIZE), 2.5)}
+        patches, _ = _build_patches_tensor(ctx, ov, stats)
+        assert patches.shape[0] == n_ctx + MASKED_PATCHES
+        return patches[n_ctx:, feat::N_INPUT_FEATURES]
+
+    short = carb_cells(PREDICTION_PATCHES)
+    assert torch.all(short[:PREDICTION_PATCHES] == 2.5)
+    assert torch.allclose(short[PREDICTION_PATCHES:], torch.full_like(short[PREDICTION_PATCHES:], base))
+    full = carb_cells(MASKED_PATCHES)
+    assert torch.all(full == 2.5) and LOOKAHEAD_PATCHES > 0
+    with pytest.raises(AssertionError):
+        carb_cells(MASKED_PATCHES + 1)

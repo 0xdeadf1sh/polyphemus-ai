@@ -19,7 +19,7 @@ if os.environ.get(_PATCH_ENV):
         setattr(_config, _k, tuple(_v) if isinstance(_v, list) else _v)
 
 from config import (
-    PATCH_SIZE, N_INPUT_FEATURES, PATCH_DIM, PREDICTION_PATCHES,
+    PATCH_SIZE, N_INPUT_FEATURES, PATCH_DIM, PREDICTION_PATCHES, MASKED_PATCHES,
     MIN_CONTEXT_PATCHES, MAX_CONTEXT_PATCHES,
     NON_MASKABLE_FEATS, INPUT_LAYOUT, INPUT_LAYOUTS,
 )
@@ -648,9 +648,9 @@ def _assemble_sample(feats: np.ndarray, bg: np.ndarray,
                      gap_patches: np.ndarray, seq_len: int, n_ctx: int,
                      blind_fill: dict[int, float] | None = None) -> dict[str, Any]:
     """Shared tail of the train/eval sample builders; ``bg`` is raw mg/dL with NaN context gaps."""
-    assert seq_len == n_ctx + PREDICTION_PATCHES, (seq_len, n_ctx)
+    assert seq_len == n_ctx + MASKED_PATCHES, (seq_len, n_ctx)
     assert not len(gap_patches) or int(gap_patches.max()) < n_ctx, (
-        "a gap patch sits in the horizon")
+        "a gap patch sits in the horizon or lookahead")
     masked_all = np.union1d(np.arange(n_ctx, seq_len, dtype=np.int64), gap_patches)
 
     patches_t = torch.from_numpy(
@@ -667,8 +667,9 @@ def _assemble_sample(feats: np.ndarray, bg: np.ndarray,
     bg_filled = np.clip(np.nan_to_num(bg, nan=_BG_GAP_FILL_MGDL),
                         BG_CLAMP_MIN, BG_CLAMP_MAX).astype(np.float32)
     bg_patches = bg_filled[:seq_len * PATCH_SIZE].reshape(seq_len, PATCH_SIZE)
-    targets_t = torch.from_numpy(bg_patches[n_ctx:].copy())
-    assert np.isfinite(bg[n_ctx * PATCH_SIZE:seq_len * PATCH_SIZE]).all(), (
+    horizon_end = n_ctx + PREDICTION_PATCHES
+    targets_t = torch.from_numpy(bg_patches[n_ctx:horizon_end].copy())
+    assert np.isfinite(bg[n_ctx * PATCH_SIZE:horizon_end * PATCH_SIZE]).all(), (
         "the horizon carries an unmeasured step")
 
     measured = np.flatnonzero(np.isfinite(bg[:n_ctx * PATCH_SIZE]))
@@ -702,8 +703,8 @@ class FinetuneTrainDataset(torch.utils.data.Dataset):
         self.no_carbs = no_carbs
         self.blind_fill = zero_dose_fill(stats) if blind and stats is not None else None
 
-        min_len = (MIN_CONTEXT_PATCHES + PREDICTION_PATCHES) * PATCH_SIZE
-        w_patches = MIN_CONTEXT_PATCHES + PREDICTION_PATCHES
+        min_len = (MIN_CONTEXT_PATCHES + MASKED_PATCHES) * PATCH_SIZE
+        w_patches = MIN_CONTEXT_PATCHES + MASKED_PATCHES
         need_vis = int(np.ceil((1.0 - gap_budget) * w_patches))
         pools: dict[str, dict[str, list[int]]] = {'metabonet': {}, 'phone': {}, 'diadata': {}}
         excluded: dict[str, int] = {}
@@ -748,11 +749,11 @@ class FinetuneTrainDataset(torch.utils.data.Dataset):
         train_len = self.cache.train_len(rec)
 
         n_ctx = int(rng.integers(MIN_CONTEXT_PATCHES, MAX_CONTEXT_PATCHES + 1))
-        seq_len = n_ctx + PREDICTION_PATCHES
+        seq_len = n_ctx + MASKED_PATCHES
         need = seq_len * PATCH_SIZE
         if train_len < need:
             n_ctx = MIN_CONTEXT_PATCHES
-            seq_len = n_ctx + PREDICTION_PATCHES
+            seq_len = n_ctx + MASKED_PATCHES
             need = seq_len * PATCH_SIZE
             if train_len < need:
                 return None
@@ -764,12 +765,13 @@ class FinetuneTrainDataset(torch.utils.data.Dataset):
         ch = self.cache.channels(rec, start, start + need)
         bg = _interp_short_gaps(ch['bg'].astype(np.float32), self.max_interp_steps)
         visible = np.isfinite(bg).reshape(seq_len, PATCH_SIZE).all(axis=1)
-        gap_patches = np.flatnonzero(~visible).astype(np.int64)
+        # The lookahead's bg is withheld unread, so only context patches can be gaps.
+        gap_patches = np.flatnonzero(~visible[:n_ctx]).astype(np.int64)
         if len(gap_patches) > self.gap_budget * seq_len:
             return None
 
         # The horizon is the target and the patch before it the anchor: both fully measured.
-        if not visible[n_ctx - 1:].all():
+        if not visible[n_ctx - 1:n_ctx + PREDICTION_PATCHES].all():
             return None
         # A gap at the anchor step would have been filled from the horizon, which is the target.
         if not np.isfinite(ch['bg'][n_ctx * PATCH_SIZE - 1]):
@@ -781,7 +783,7 @@ class FinetuneTrainDataset(torch.utils.data.Dataset):
         feats = _normalize_features(
             np.nan_to_num(bg, nan=_BG_GAP_FILL_MGDL), ch, self.stats, self.no_carbs)
         sample = _assemble_sample(feats, bg, gap_patches, seq_len, n_ctx, self.blind_fill)
-        horizon = np.arange(n_ctx, seq_len, dtype=np.int64)
+        horizon = np.arange(n_ctx, n_ctx + PREDICTION_PATCHES, dtype=np.int64)
         abs_s = int(rec['t0']) + (start + horizon * PATCH_SIZE) * STEP_S
         sample['slot_hour'] = ((abs_s % 86400) / 3600.0).astype(np.float32)
         return sample
@@ -823,7 +825,7 @@ def finetune_collate_fn(samples: list[dict[str, Any]]) -> dict[str, Any]:
     """Left-padded batch; the attention mask is read off the bit, so context gaps are withheld.
     Keys: patches (B,T,PATCH_DIM), targets (B,P,S) mg/dL, attn_mask (B,T,T), last_bg (B,)."""
     B = len(samples)
-    seq_lens = [s['n_context_patches'] + PREDICTION_PATCHES for s in samples]
+    seq_lens = [s['n_context_patches'] + MASKED_PATCHES for s in samples]
     max_T = max(seq_lens)
     n_pads = [max_T - sl for sl in seq_lens]
     is_pad = torch.zeros(B, max_T, dtype=torch.bool)
@@ -853,7 +855,8 @@ def build_eval_windows(cache: FinetuneCache, n_windows: int,
     assert n_windows > 0, 'n_windows must be positive (0 would score millions)'
     cands_subj: list[np.ndarray] = []
     cands_step: list[np.ndarray] = []
-    zone = PREDICTION_PATCHES * PATCH_SIZE
+    # The window reads doses through the lookahead, so the whole masked block must fit.
+    zone = MASKED_PATCHES * PATCH_SIZE
     min_hist = MIN_CONTEXT_PATCHES * PATCH_SIZE
     max_gaps = EVAL_GAP_BUDGET * MIN_CONTEXT_PATCHES
     for i, rec in enumerate(cache.subjects):
@@ -928,12 +931,13 @@ class FinetuneEvalDataset(torch.utils.data.Dataset):
         subj, origin = self.windows[i]
         rec = self.cache.subjects[subj]
         n_ctx = min(MAX_CONTEXT_PATCHES, origin // PATCH_SIZE)
-        seq_len = n_ctx + PREDICTION_PATCHES
+        seq_len = n_ctx + MASKED_PATCHES
         lo = origin - n_ctx * PATCH_SIZE
-        hi = origin + PREDICTION_PATCHES * PATCH_SIZE
+        hi = origin + MASKED_PATCHES * PATCH_SIZE
         ch = self.cache.channels(rec, lo, hi)
         bg = _interp_short_gaps(ch['bg'].astype(np.float32), self.max_interp_steps)
-        true_horizon = ch['bg'][n_ctx * PATCH_SIZE:].astype(np.float32)
+        true_horizon = ch['bg'][
+            n_ctx * PATCH_SIZE:(n_ctx + PREDICTION_PATCHES) * PATCH_SIZE].astype(np.float32)
 
         visible = np.isfinite(bg).reshape(seq_len, PATCH_SIZE).all(axis=1)
         visible[n_ctx:] = False

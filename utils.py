@@ -363,20 +363,22 @@ def circular_std_hours(pred_hour: torch.Tensor, true_hour: torch.Tensor) -> torc
     return torch.sqrt(-2.0 * torch.log(r_bar)) * (24.0 / two_pi) + 0.0
 
 
-_BSPLINE_STEP_WEIGHT_CACHE: "dict[tuple[int, bool, bool], torch.Tensor]" = {}
+_BSPLINE_STEP_WEIGHT_CACHE: "dict[tuple[int, bool, int], torch.Tensor]" = {}
 
 
-def bspline_step_weights(L: int, has_left: bool, has_right: bool) -> torch.Tensor:
-    """(L*PATCH_SIZE, L+has_left+has_right) fp32 cubic B-spline step-state weights, rows sum to 1.
-    Row (i-1)*S+j is step j of patch i (patch-major); columns are the span's nodes from lo."""
+def bspline_step_weights(L: int, has_left: bool, n_right: int) -> torch.Tensor:
+    """(L*PATCH_SIZE, L+has_left+n_right) fp32 cubic B-spline step-state weights, rows sum to 1.
+    Row (i-1)*S+j is step j of patch i (patch-major); columns are the span's nodes from lo,
+    n_right of them past the span; reads beyond the outermost node clamp to it."""
     from config import PATCH_SIZE
     assert L >= 1, f"span length must be >= 1, got {L}"
-    key = (int(L), bool(has_left), bool(has_right))
+    assert int(n_right) >= 0, f"n_right must be >= 0, got {n_right}"
+    key = (int(L), bool(has_left), int(n_right))
     W = _BSPLINE_STEP_WEIGHT_CACHE.get(key)
     if W is None:
         S = PATCH_SIZE
         lo = 0 if has_left else 1
-        hi = L + 1 if has_right else L
+        hi = L + int(n_right)
         W = torch.zeros(L * S, hi - lo + 1, dtype=torch.float32)
         for i in range(1, L + 1):
             for j in range(S):
@@ -391,24 +393,25 @@ def bspline_step_weights(L: int, has_left: bool, has_right: bool) -> torch.Tenso
 
 
 def forecast_step_weights() -> torch.Tensor:
-    """(PREDICTION_PATCHES*PATCH_SIZE, PREDICTION_PATCHES+1) spline over the forecast's nodes."""
-    from config import PREDICTION_PATCHES
-    return bspline_step_weights(PREDICTION_PATCHES, True, False)
+    """(P*PATCH_SIZE, P+L+1) spline over the forecast's nodes: anchor patch, horizon, lookahead."""
+    from config import LOOKAHEAD_PATCHES, PREDICTION_PATCHES
+    return bspline_step_weights(PREDICTION_PATCHES, True, LOOKAHEAD_PATCHES)
 
 
 def step_states(x: torch.Tensor, weights: "torch.Tensor | None" = None) -> torch.Tensor:
     """(B, PREDICTION_PATCHES, PATCH_SIZE, D) per-step hidden states for the BG head.
-    x (B, T, D) is final-normed with the horizon at the right edge; ``weights`` is (P*S, P+1)."""
-    from config import PATCH_SIZE, PREDICTION_PATCHES
+    x (B, T, D) is final-normed, horizon then lookahead at the right edge; ``weights`` is
+    (P*S, P+L+1)."""
+    from config import LOOKAHEAD_PATCHES, PATCH_SIZE, PREDICTION_PATCHES
     assert x.ndim == 3, f"x must be (B, T, D), got {tuple(x.shape)}"
     B, T, D = x.shape
-    P, S = PREDICTION_PATCHES, PATCH_SIZE
-    assert T >= P + 1, f"window of {T} patches holds no context before a {P}-patch horizon"
+    P, S, N = PREDICTION_PATCHES, PATCH_SIZE, PREDICTION_PATCHES + LOOKAHEAD_PATCHES + 1
+    assert T >= N, f"window of {T} patches holds no context before its {N - 1} masked patches"
     if weights is None:
         weights = forecast_step_weights()
-    assert weights.shape == (P * S, P + 1), (
-        f"step weights must be ({P * S}, {P + 1}), got {tuple(weights.shape)}")
-    nodes = x[:, T - P - 1:]
+    assert weights.shape == (P * S, N), (
+        f"step weights must be ({P * S}, {N}), got {tuple(weights.shape)}")
+    nodes = x[:, T - N:]
     h = torch.einsum('rn,bnd->brd', weights.to(device=x.device, dtype=x.dtype), nodes)
     return h.reshape(B, P, S, D)
 

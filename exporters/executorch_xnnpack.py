@@ -81,7 +81,7 @@ def build_representative_input(
     """A normalized fixed-T input from a synthetic BG series. Context is LEFT-PADDED so absolute
     RoPE positions match training; ``gaps``: patches with no CGM, in UNPADDED coordinates."""
     T = int(seq_len or cfg.MAX_SEQ_LEN)
-    c = T - cfg.PREDICTION_PATCHES
+    c = T - cfg.MASKED_PATCHES
     n_ctx = int(n_ctx or c)
     n_steps = n_ctx * cfg.PATCH_SIZE
     t = np.arange(n_steps, dtype=np.float64)
@@ -107,7 +107,7 @@ def build_representative_input(
 
     patches, _bool_unpadded = _build_patches_tensor(
         context, normalization_stats=stats,
-    )                                                                   # (n_ctx+P, PATCH_DIM)
+    )                                                                   # (n_ctx+P+L, PATCH_DIM)
     if blind:
         masked = torch.zeros(patches.shape[0], dtype=torch.bool)
         masked[n_ctx:] = True
@@ -176,7 +176,7 @@ def head_from_hidden(
 
     B, T, D = hidden.shape
     S, P = cfg.PATCH_SIZE, cfg.PREDICTION_PATCHES
-    nodes = hidden[:, T - P - 1:]                                       # (B, P+1, D)
+    nodes = hidden[:, T - cfg.MASKED_PATCHES - 1:]                      # (B, P+L+1, D)
     weights = ten["step_weight"].to(hidden.dtype)
     h = torch.einsum('rn,bnd->brd', weights, nodes).view(B, P, S, D)
     for name in ("l0", "l1"):
@@ -329,7 +329,7 @@ def main() -> None:
     ap.add_argument("--work-dir", default=None, help="where to write the .pte before copy")
     ap.add_argument("--seq-len", type=int, default=None,
                     help="fixed graph length T (default MAX_CONTEXT_PATCHES + "
-                         "PREDICTION_PATCHES). A shorter T is a cheaper artifact with "
+                         "MASKED_PATCHES). A shorter T is a cheaper artifact with "
                          "a shorter memory; its descriptor reports the context it accepts.")
     ap.add_argument("--golden", default=None,
                     help="write the Rust time-probe decode golden to this path "
@@ -347,7 +347,7 @@ def main() -> None:
     wrapper = HeadRawForward(model).eval()
 
     T = int(args.seq_len or cfg.MAX_SEQ_LEN)
-    c = T - cfg.PREDICTION_PATCHES
+    c = T - cfg.MASKED_PATCHES
     m = cfg.PREDICTION_PATCHES
     print(f"[input] layout={cfg.INPUT_LAYOUT} masked_channel_policy={policy}")
 
@@ -358,7 +358,7 @@ def main() -> None:
           f"struct={tuple(w_fc.struct.shape)} gap patches={w_gap.gaps}")
 
     from utils import create_attention_mask
-    stock_bool = create_attention_mask(c, cfg.PREDICTION_PATCHES)
+    stock_bool = create_attention_mask(c, cfg.MASKED_PATCHES)
     struct_stock = torch.where(
         stock_bool, torch.zeros(T, T), torch.full((T, T), NEG_FILL)
     )

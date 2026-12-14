@@ -61,7 +61,7 @@ def test_attention_weights_reproduce_sdpa():
 
 def test_captured_weights_are_row_stochastic_and_respect_the_mask():
     from attribution import capture_attention
-    from inference import _run_forward, PREDICTION_PATCHES
+    from inference import _run_forward, MASKED_PATCHES
 
     model = _model()
     stats = _get_stats()
@@ -73,8 +73,8 @@ def test_captured_weights_are_row_stochastic_and_respect_the_mask():
         layers = [calls[0].detach().clone() for calls in captured]
 
     assert len(layers) == len(model.blocks)
-    # Rebuild the forward's mask: visible everywhere but the horizon, no padding on inference.
-    visible = torch.ones(1, n_ctx + PREDICTION_PATCHES, dtype=torch.bool)
+    # Rebuild the forward's mask: visible but horizon and lookahead, no padding on inference.
+    visible = torch.ones(1, n_ctx + MASKED_PATCHES, dtype=torch.bool)
     visible[0, n_ctx:] = False
     from utils import create_attention_mask_from_visible
     mask = create_attention_mask_from_visible(visible)[0]
@@ -190,14 +190,14 @@ def test_channel_saliency_folds_the_step_major_stride():
 
 def test_explain_shapes_and_default_span():
     from attribution import explain
-    from inference import PREDICTION_PATCHES
+    from inference import MASKED_PATCHES, PREDICTION_PATCHES
     from normalization import CHANNEL_NAMES
 
     model = _model()
     stats = _get_stats()
     context = _make_context()
     n_ctx = int(context.shape[0])
-    T = n_ctx + PREDICTION_PATCHES
+    T = n_ctx + MASKED_PATCHES
 
     result = explain(model, context, stats)
 
@@ -364,7 +364,7 @@ def test_roll_windows_slide_with_the_saturated_context():
 
 def test_explain_reads_one_roll_of_a_rolling_forecast():
     from attribution import explain
-    from inference import predict_rolling, PREDICTION_PATCHES
+    from inference import predict_rolling, MASKED_PATCHES, PREDICTION_PATCHES
 
     model = _model()
     stats = _get_stats()
@@ -380,7 +380,7 @@ def test_explain_reads_one_roll_of_a_rolling_forecast():
         n_ctx = int(entry['context'].shape[0])
         assert result.span == (n_ctx, PREDICTION_PATCHES)
         assert result.window_offset == entry['offset']
-        assert result.where.shape == (n_ctx + PREDICTION_PATCHES,)
+        assert result.where.shape == (n_ctx + MASKED_PATCHES,)
         # Where maps land once offset applies: this roll's zone, caller's patch numbering.
         absolute_start = result.span[0] + result.window_offset
         assert absolute_start == int(context.shape[0]) + k * PREDICTION_PATCHES
@@ -407,7 +407,7 @@ def test_masked_patches_are_reported_as_withheld_not_as_zero():
     from attribution import explain
     from config import NON_MASKABLE_FEATS
     from data import BG_MASKED_FEAT
-    from inference import PREDICTION_PATCHES
+    from inference import MASKED_PATCHES
 
     model = _model()
     stats = _get_stats()
@@ -421,7 +421,7 @@ def test_masked_patches_are_reported_as_withheld_not_as_zero():
 
     result = explain(model, context, stats)
 
-    expected = gap + list(range(n_ctx, n_ctx + PREDICTION_PATCHES))
+    expected = gap + list(range(n_ctx, n_ctx + MASKED_PATCHES))
     assert sorted(result.masked_patches.tolist()) == expected
 
     bg = result.channel_names.index('bg_absolute')

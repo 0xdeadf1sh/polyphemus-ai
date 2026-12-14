@@ -10,7 +10,7 @@ _SCRIPT = r'''
 import argparse, json
 import numpy as np
 import finetune_data as fd
-from config import PATCH_SIZE, PREDICTION_PATCHES
+from config import PATCH_SIZE, PREDICTION_PATCHES, MASKED_PATCHES
 from export_submission import _ExportDataset
 from normalization import load_normalization_stats
 
@@ -31,7 +31,7 @@ jobs = {"row": np.array([0]), "subject": np.array([0]), "origin": np.array([n]),
         "n_ctx": np.array([n_ctx])}
 args = argparse.Namespace(max_interp_steps=1, future_doses="announced")
 ds = _ExportDataset(Cache(n), load_normalization_stats(), jobs, args, PATCH_SIZE,
-                    PREDICTION_PATCHES)
+                    MASKED_PATCHES)
 s = ds[0]
 print(json.dumps({"pp": PREDICTION_PATCHES, "steps": list(fd.HORIZON_STEPS),
                   "patches": list(s["patches"].shape),
@@ -43,7 +43,7 @@ def _run(hours: int) -> subprocess.CompletedProcess:
     pp = hours * 2
     env = os.environ | {'POLYPHEMUS_FINETUNE_CONFIG_PATCH': json.dumps({
         'PREDICTION_HORIZON_HOURS': hours, 'PREDICTION_PATCHES': pp,
-        'MAX_SEQ_LEN': 336 + pp})}
+        'LOOKAHEAD_PATCHES': 2, 'MASKED_PATCHES': pp + 2, 'MAX_SEQ_LEN': 336 + pp + 2})}
     return subprocess.run([sys.executable, '-c', _SCRIPT], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=600)
 
@@ -54,7 +54,7 @@ def test_an_8h_zone_imports_and_exports_a_padded_window():
     r = json.loads(out.stdout.strip().splitlines()[-1])
     print(f"\n[DUMP] 8h zone | patches {r['patches']}, horizon steps {r['steps']}")
     assert r['pp'] == 16 and r['steps'] == [5, 11, 17, 23]
-    assert r['patches'][0] == 8 + 16 and r['finite']
+    assert r['patches'][0] == 8 + 16 + 2 and r['finite']
 
 
 def test_a_zone_short_of_120_min_is_refused():

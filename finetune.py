@@ -56,7 +56,10 @@ def _apply_checkpoint_dims(ckpt: dict) -> None:
     pph = 60 // (config.PATCH_SIZE * 5)
     config._PATCHES_PER_HOUR = pph
     config.PREDICTION_PATCHES = config.PREDICTION_HORIZON_HOURS * pph
-    config.MAX_SEQ_LEN = config.MAX_CONTEXT_PATCHES + config.PREDICTION_PATCHES
+    config.LOOKAHEAD_PATCHES = int(sd["step_weight"].shape[1]) - config.PREDICTION_PATCHES - 1
+    assert config.LOOKAHEAD_PATCHES >= 0, "step_weight has fewer columns than P + 1"
+    config.MASKED_PATCHES = config.PREDICTION_PATCHES + config.LOOKAHEAD_PATCHES
+    config.MAX_SEQ_LEN = config.MAX_CONTEXT_PATCHES + config.MASKED_PATCHES
 
     # DataLoader workers import modules fresh, so serialize the patch for finetune_data to replay.
     keys = (
@@ -75,6 +78,8 @@ def _apply_checkpoint_dims(ckpt: dict) -> None:
         "PREDICTION_HORIZON_HOURS",
         "_PATCHES_PER_HOUR",
         "PREDICTION_PATCHES",
+        "LOOKAHEAD_PATCHES",
+        "MASKED_PATCHES",
         "MAX_SEQ_LEN",
         "TIME_PROBE_N_BINS",
         "TIME_PROBE_BIN_HOURS",

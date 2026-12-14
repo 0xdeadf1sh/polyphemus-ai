@@ -3,11 +3,12 @@
 import pytest
 import torch
 
-from config import D_MODEL, PATCH_SIZE, PREDICTION_PATCHES, QUANTILE_LEVELS
+from config import D_MODEL, LOOKAHEAD_PATCHES, PATCH_SIZE, PREDICTION_PATCHES, QUANTILE_LEVELS
 from tests.forward_inputs import right_edge_inputs
 
 S = PATCH_SIZE
 L = PREDICTION_PATCHES
+LA = LOOKAHEAD_PATCHES
 N_CTX = 40
 ROWS = 24          # the seam ratios are batch means, not per-row
 
@@ -15,6 +16,8 @@ ROWS = 24          # the seam ratios are batch means, not per-row
 PIN_LEFT_END = (0.4376929012345679, 0.5292245370370370, 0.0330825617283950, 0.0, 0.0)
 # Mirror: no left node (lo=1, hi=L+1); j=S-1 of i=L at u=2.5/6, o=+2 clamps onto right node L+1.
 PIN_RIGHT_END = (0.0, 0.0, 0.0330825617283950, 0.5292245370370370, 0.4376929012345679)
+# The cubic at u=2.5/6 with no clamp: what the last horizon step reads given two lookahead nodes.
+PIN_LAST_STEP = (0.03308256172839505, 0.5292245370370371, 0.4256365740740741, 0.01205632716049383)
 
 _SEAM_STEP = [p * S + S - 1 for p in range(L - 1)]
 
@@ -83,45 +86,60 @@ def test_bspline_step_weights_end_nodes_absorb_the_clamped_weight():
     assert torch.allclose(right, torch.tensor(PIN_RIGHT_END), atol=1e-6)
 
 
-def test_forecast_step_weights_are_the_left_noded_spline():
-    """(P*S, P+1): column 0 is the last context patch, and its weight dies along the horizon."""
+def test_forecast_step_weights_are_the_spline_over_context_horizon_and_lookahead():
+    """(P*S, P+LA+1): column 0 is the last context patch; its weight dies along the horizon."""
     from utils import bspline_step_weights, forecast_step_weights
 
     W = forecast_step_weights()
-    assert W.shape == (L * S, L + 1)
-    assert torch.equal(W, bspline_step_weights(L, True, False))
+    assert W.shape == (L * S, L + LA + 1)
+    assert torch.equal(W, bspline_step_weights(L, True, LA))
     assert torch.allclose(W.sum(1), torch.ones(L * S), atol=1e-6)
     assert (W >= 0).all()
     assert float(W[0, 0]) > 0.0 and float(W[-1, 0]) == 0.0
     assert (W[:, 0].diff() <= 0).all(), "the context node's weight never grows with the horizon"
 
 
-def test_step_states_read_the_last_context_patch_and_the_horizon_only():
-    """Nodes are x[:, T-P-1:]; anything left of them, pad or context, cannot enter."""
+@pytest.mark.skipif(LA < 2, reason="the unclamped last row needs two lookahead nodes")
+def test_the_last_horizon_step_reads_real_nodes_past_the_horizon():
+    """Last step of patch P, u=2.5/6, over nodes P-1..P+2; with no lookahead node P took 0.967."""
+    from utils import bspline_step_weights, forecast_step_weights
+
+    last = forecast_step_weights()[-1]
+    print(f"\n[DUMP] last horizon step | weights on nodes P-1..P+2 "
+          f"{[round(v, 6) for v in last[L - 1:L + 3].tolist()]}")
+    assert torch.allclose(last[L - 1:L + 3], torch.tensor(PIN_LAST_STEP), atol=1e-6)
+    assert float(last[L + 1:].sum()) > 0.43, "the lookahead nodes carry the step's right side"
+    clamped = bspline_step_weights(L, True, 0)[-1]
+    assert float(clamped[L]) == pytest.approx(0.9669, abs=1e-4), "no lookahead: node P repeats"
+
+
+def test_step_states_read_the_last_context_patch_the_horizon_and_the_lookahead_only():
+    """Nodes are x[:, T-P-LA-1:]; anything left of them, pad or context, cannot enter."""
     from utils import forecast_step_weights, step_states
 
-    T = L + 12
+    N = L + LA + 1
+    T = N + 11
     torch.manual_seed(4)
     x = torch.randn(2, T, D_MODEL)
     h = step_states(x)
     assert h.shape == (2, L, S, D_MODEL)
 
     poisoned = x.clone()
-    poisoned[:, :T - L - 1] = 1e6
+    poisoned[:, :T - N] = 1e6
     h_pois = step_states(poisoned)
     print(f"\n[DUMP] nodes | max|h| = {float(h.abs().max()):.3f}, "
           f"poisoned max|h| = {float(h_pois.abs().max()):.3f}")
     assert torch.equal(h, h_pois)
 
     W = forecast_step_weights()
-    assert torch.allclose(h[0].reshape(L * S, D_MODEL), W @ x[0, T - L - 1:], atol=1e-5)
+    assert torch.allclose(h[0].reshape(L * S, D_MODEL), W @ x[0, T - N:], atol=1e-5)
 
-    eye_like = torch.zeros(L * S, L + 1)
+    eye_like = torch.zeros(L * S, N)
     eye_like[:, 0] = 1.0
     h_ctx = step_states(x, eye_like)
-    assert torch.allclose(h_ctx, x[:, T - L - 1].view(2, 1, 1, D_MODEL).expand_as(h_ctx))
+    assert torch.allclose(h_ctx, x[:, T - N].view(2, 1, 1, D_MODEL).expand_as(h_ctx))
     with pytest.raises(AssertionError):
-        step_states(x, torch.zeros(L * S, L))
+        step_states(x, torch.zeros(L * S, N - 1))
 
 
 def test_step_weight_is_a_fixed_spline_buffer_that_draws_no_rng():
