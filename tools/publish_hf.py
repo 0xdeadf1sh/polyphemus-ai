@@ -1,8 +1,8 @@
 """Publish exported zoo models to the Hugging Face Hub, one repo per model, in one collection.
 
-python -m tools.publish_hf --exported E --cards C [--only KEY ...] [--public]
-Each repo holds both tracks, ``zoo-<m>`` and ``zoo-<m>-causal`` (SPEC/zoo.md), and the card
-``tools.zoo_card`` wrote to ``C/<m>``: README.md, figures/ and metrics.json."""
+python -m tools.publish_hf --exported E --cards C [--only KEY ... | --t1dmai V ...] [--public]
+A zoo repo holds ``zoo-<m>`` and ``zoo-<m>-causal`` (SPEC/zoo.md), a T1DMAI repo the sim-only and
+LoRA ids from ``E/<id>/`` (SPEC/inference.md); each with its card from C/<m>."""
 from __future__ import annotations
 
 import argparse
@@ -14,6 +14,7 @@ SPEC = 'https://github.com/0xdeadf1sh/polyphemus-common/blob/main/SPEC/zoo.md'
 SOURCE = 'https://github.com/0xdeadf1sh/polyphemus-ai'
 DROID = 'https://github.com/0xdeadf1sh/polyphemus-android'
 METABONET = 'https://metabo-net.org/'
+T1DMAI_DATASET = '0xdeadf1sh/t1d-cgm-insulin-meals'
 
 CHRONOS = ('Apache-2.0', 'amazon/chronos-bolt-{}')
 TIMESTRAL = ('Apache-2.0', 'mistralai/Timestral-{}')
@@ -62,18 +63,33 @@ def repo_name(key: str) -> str:
     return key.replace('_', '-') + '-metabonet'
 
 
+def t1dmai_files(variant: str, exported: str) -> list[tuple[str, str]]:
+    """A T1DMAI variant's sim-only and LoRA artifacts (SPEC/inference.md)."""
+    files = []
+    for mid in (f't1dmai-{variant}', f't1dmai-{variant}-lora'):
+        path = os.path.join(exported, mid, f'{mid}.xnnpack.descriptor.json')
+        with open(path) as f:
+            art = json.load(f)['artifact']
+        files += [(path, os.path.basename(path)),
+                  (os.path.join(exported, mid, art), art),
+                  (os.path.join(exported, mid, f'{mid}.head.bin'), f'{mid}.head.bin')]
+    return files
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument('--exported', required=True)
     p.add_argument('--cards', required=True)
     p.add_argument('--only', nargs='*', default=None)
+    p.add_argument('--t1dmai', nargs='*', default=None, metavar='VARIANT',
+                   help='publish these T1DMAI variants (tools.t1dmai_card) instead of zoo models')
     p.add_argument('--public', action='store_true')
     args = p.parse_args()
     from huggingface_hub import CommitOperationAdd, HfApi
     api = HfApi()
     user = api.whoami()['name']
     collection = None
-    for key in args.only or MODELS:
+    for key in args.t1dmai or args.only or MODELS:
         card = os.path.join(args.cards, key)
         if not os.path.isfile(os.path.join(card, 'README.md')):
             print(f'{key}: skipped, no card', flush=True)
@@ -82,16 +98,22 @@ def main() -> None:
                  (os.path.join(card, 'metrics.json'), 'metrics.json')]
         files += [(os.path.join(card, 'figures', f), f'figures/{f}')
                   for f in sorted(os.listdir(os.path.join(card, 'figures')))]
-        for causal in (False, True):
-            mid = 'zoo-' + key.replace('_', '-') + ('-causal' if causal else '')
-            path = os.path.join(args.exported, f'{mid}.descriptor.json')
-            with open(path) as f:
-                art = json.load(f)['artifact']
-            files += [(path, os.path.basename(path)), (os.path.join(args.exported, art), art)]
-        repo = f'{user}/{repo_name(key)}'
+        if args.t1dmai:
+            files += t1dmai_files(key, args.exported)
+            repo = f'{user}/t1dmai-{key}-t1d-cgm'
+            message = f'Publish T1DMAI {key}, sim-only and LoRA on {T1DMAI_DATASET}'
+        else:
+            for causal in (False, True):
+                mid = 'zoo-' + key.replace('_', '-') + ('-causal' if causal else '')
+                path = os.path.join(args.exported, f'{mid}.descriptor.json')
+                with open(path) as f:
+                    art = json.load(f)['artifact']
+                files += [(path, os.path.basename(path)), (os.path.join(args.exported, art), art)]
+            repo = f'{user}/{repo_name(key)}'
+            message = f'Publish {MODELS[key][0]} trained on MetaboNet'
         api.create_repo(repo, private=not args.public, exist_ok=True)
         api.create_commit(repo, [CommitOperationAdd(remote, local) for local, remote in files],
-                          commit_message=f'Publish {MODELS[key][0]} trained on MetaboNet')
+                          commit_message=message)
         if collection is None:
             # The Hub rate-limits create_collection even when exists_ok finds one.
             collection = next((c for c in api.list_collections(owner=user, limit=100)

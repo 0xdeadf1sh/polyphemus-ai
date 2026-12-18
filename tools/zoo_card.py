@@ -79,15 +79,16 @@ def detect(t: np.ndarray, p: np.ndarray, thr: float, side: str) -> dict:
             'mcc': _mcc(tp, fp, fn, tn), 'events': tp + fn}
 
 
-def score(d: dict, i: int, off: np.ndarray) -> dict:
+def score(d: dict, i: int, off: np.ndarray | None, bands: np.ndarray | None = None) -> dict:
     """Per horizon: level metrics of the median and of the band projection, detection on the
-    median and on the alarm edges, and the band's coverage."""
+    median and on the alarm edges, and the band's coverage. ``bands`` (rows, horizons, levels)
+    replaces the offset band for a model that emits its own quantiles."""
     from zoo.paper_metrics import point_metrics
     drop = ('hypo_', 'rmse_hypo', 'me_hypo')
     out = {}
     for j, h in enumerate(HORIZON_MINUTES):
         t, p, o = d['truth'][:, j], d['pred'][i, :, j], d['origin']
-        q = band(p, off, j)
+        q = band(p, off, j) if bands is None else bands[:, j]
         proj = np.clip(t, q[:, LO], q[:, HI])
         ok = np.isfinite(t) & np.isfinite(o) & (t > 0)
         tt, pp, qq = t[ok], p[ok], q[ok]
@@ -109,8 +110,10 @@ def score(d: dict, i: int, off: np.ndarray) -> dict:
     return out
 
 
-def pick_examples(d: dict, i: int, anchored: np.ndarray) -> list[tuple[str, int]]:
-    """Two origins per case, at the 40th and 60th percentile of error, from different people."""
+def pick_examples(d: dict, i: int, anchored: np.ndarray,
+                  apart: str = 'keys') -> list[tuple[str, int]]:
+    """Two origins per case, at the 40th and 60th percentile of error, from different
+    ``d[apart]`` values: people by default, ``'day'`` for one person's record."""
     t, o, p = d['truth'], d['origin'], d['pred'][i]
     ok = np.isfinite(t).all(axis=1) & np.isfinite(o) & anchored
     err = np.sqrt(np.mean((p - t) ** 2, axis=1))
@@ -125,9 +128,9 @@ def pick_examples(d: dict, i: int, anchored: np.ndarray) -> list[tuple[str, int]
         used: set = set()
         for f in (0.4, 0.6):
             for k in range(int(f * max(len(idx) - 1, 0)), len(idx)):
-                if d['keys'][idx[k]] not in used:
+                if d[apart][idx[k]] not in used:
                     picks.append((label, int(idx[k])))
-                    used.add(d['keys'][idx[k]])
+                    used.add(d[apart][idx[k]])
                     break
     return picks
 
@@ -151,8 +154,9 @@ def _plt():
     return plt
 
 
-def fig_grids(d, entries, offs, figdir, sample: int = 3000) -> list[str]:
-    """Clarke and DTS scatter: rows median and band projection per entry, columns horizons."""
+def fig_grids(d, entries, offs, figdir, sample: int = 3000, bands=None) -> list[str]:
+    """Clarke and DTS scatter: rows median and band projection per entry, columns horizons.
+    ``bands[i]``, when given, is entry ``i``'s own (rows, horizons, levels) band."""
     from metrics.core.figures import _draw_clarke
     import dts_grid
     from zoo.paper_metrics import clarke_zones
@@ -168,7 +172,7 @@ def fig_grids(d, entries, offs, figdir, sample: int = 3000) -> list[str]:
                 ax = axes[r][j]
                 t, p = d['truth'][:, j], d['pred'][i, :, j]
                 if kind == 'band':
-                    q = band(p, offs[i], j)
+                    q = band(p, offs[i], j) if bands is None else bands[i][:, j]
                     p = np.clip(t, q[:, LO], q[:, HI])
                 ok = np.flatnonzero(np.isfinite(t) & np.isfinite(p) & (t > 0))
                 s = rng.choice(ok, min(sample, len(ok)), replace=False)
@@ -315,7 +319,8 @@ def fig_examples(d, examples, off, figdir, causal_shown: bool) -> str:
         sel = (tts >= ts - 3600) & (tts <= ts + 7200)
         ax.plot((tts[sel] - ts) / 60, v[sel], color='k', lw=1.2, label='CGM')
         zm = 5 * (np.arange(len(g['median'])) + 1)
-        q = np.clip(g['median'][None, :] + off, BG_CLAMP_MIN, BG_CLAMP_MAX)
+        q = g['q'] if 'q' in g else np.clip(g['median'][None, :] + off, BG_CLAMP_MIN,
+                                            BG_CLAMP_MAX)
         ax.fill_between(zm, q[OUTER[0]], q[OUTER[1]], color='C0', alpha=0.12, lw=0,
                         label=f'band {round(100 * QUANTILE_LEVELS[OUTER[0]])}-'
                               f'{round(100 * QUANTILE_LEVELS[OUTER[1]])}')
