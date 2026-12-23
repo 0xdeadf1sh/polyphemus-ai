@@ -9,7 +9,7 @@ normalization statistics, run. `docs/USAGE.md` describes the model.
 cd ~/Desktop/polyphemus-ai
 
 # 1. capacity (writes config.py)
-venv/bin/python resize_model.py --d-model 128 --heads 8 --layers 8
+venv/bin/python resize_model.py --d-model 128 --heads 8 --layers 8 --ffn-mult 4
 
 # 2. statistics must match the pool
 cp ~/Desktop/polyphemus-sim/cache_balanced_cf/normalization_stats.json normalization_stats.json
@@ -33,18 +33,19 @@ module reads its dimensions from `config` at import.
 
 | rung | command | parameters |
 | --- | --- | ---: |
-| nano | `--d-model 32 --heads 2 --layers 2` | 37,779 |
-| small | `--d-model 64 --heads 4 --layers 4` | 278,547 |
-| medium | `--d-model 128 --heads 8 --layers 8` | 2,155,539 |
+| nano | `--d-model 32 --heads 2 --layers 2 --ffn-mult 4` | 38,739 |
+| small | `--d-model 64 --heads 4 --layers 4 --ffn-mult 4` | 280,467 |
+| medium | `--d-model 128 --heads 8 --layers 8 --ffn-mult 4` | 2,159,379 |
 
+Counts are for the `events` input layout at a 2 h horizon.
 `FFN_DIM`, `BG_HEAD_HIDDEN` and `TIME_PROBE_HIDDEN` are multiples of `D_MODEL`.
-`HEAD_DIM = D_MODEL // N_HEADS` is 16 at all three rungs. The model has no
-buffers.
+`HEAD_DIM = D_MODEL // N_HEADS` is 16 at all three rungs. The buffers
+`step_weight`, `spread_tie_beta` and `spread_growth` are not counted.
 
 `--report-only` prints the projection and writes nothing:
 
 ```bash
-venv/bin/python resize_model.py --d-model 32 --heads 2 --layers 2 --report-only
+venv/bin/python resize_model.py --d-model 32 --heads 2 --layers 2 --ffn-mult 4 --report-only
 ```
 
 ## 2. Context window

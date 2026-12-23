@@ -99,8 +99,8 @@ horizon patch.
 ## Architecture gotchas
 
 - **Capacity.** `D_MODEL = 16`, `N_LAYERS = 16`, `N_HEADS = 1`, `FFN_DIM = 1×D_MODEL`,
-  `BG_HEAD_HIDDEN = 1×D_MODEL`: 31,977 parameters under `events` at a 2 h horizon and one buffer,
-  `spread_tie_beta`. `ARCH_VERSION = 'risk-v8'`. Don't bake those numbers into other code or comments: `resize_model.py`
+  `BG_HEAD_HIDDEN = 1×D_MODEL`: 31,827 parameters under `events` at a 2 h horizon and three buffers,
+  `step_weight`, `spread_tie_beta` and `spread_growth`. `ARCH_VERSION = 'risk-v8'`. Don't bake those numbers into other code or comments: `resize_model.py`
   rewrites them, preserving `HEAD_DIM = D_MODEL // N_HEADS` and the symbolic `FFN_DIM = k·D_MODEL` /
   `BG_HEAD_HIDDEN = k·D_MODEL` relations.
 - **Patch = 6 timesteps = 30 min.** Patches are the attention/loss unit; the BG head emits

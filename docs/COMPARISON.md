@@ -30,14 +30,14 @@ evaluation and `compare.py` produce. `compare.py` and this document are tracked.
 
 | Size | Architecture | Parameters |
 | --- | --- | ---: |
-| nano | D=32, 2L, 2H, FFN=128 | 38,775 |
-| small | D=64, 4L, 4H, FFN=256 | 282,583 |
-| medium | D=128, 8L, 8H, FFN=512 | 2,171,799 |
+| nano | D=32, 2L, 2H, FFN=128 | 37,587 |
+| small | D=64, 4L, 4H, FFN=256 | 278,163 |
+| medium | D=128, 8L, 8H, FFN=512 | 2,154,771 |
 
 Trainable parameters, measured by instantiating each capacity at
 `PATCH_DIM = PATCH_SIZE × N_INPUT_FEATURES = 24`.
 
-- The head's step-state weights are a fixed cached matrix, not a stored tensor.
+- The head's step-state weights are a fixed matrix stored as a buffer, so they are not counted.
 - The head's final `Linear` emits `1 + 2·N_SPREADS` values for one 5-minute
   step, so its width does not scale with `PATCH_SIZE`.
 - A capacity is set by `D_MODEL`, `N_LAYERS` and `N_HEADS`; `FFN_DIM`,
