@@ -222,7 +222,7 @@ def _param_breakdown(sd: dict) -> tuple[dict[str, int], int]:
             ungrouped += n
     # Every tensor lands in one group, else wedges sum below total; new modules need a pattern
     assert ungrouped == 0, (
-        f"_param_breakdown: {ungrouped} params matched no group — add a pattern "
+        f"_param_breakdown: {ungrouped} params matched no group; add a pattern "
         f"(group sums {sum(out.values())} vs total {total})"
     )
     return out, total
@@ -270,7 +270,7 @@ def card_overview(cfg: dict, summary: dict, total_params: int, arch: dict) -> No
     def _b(key: str, fmt: str, suffix: str = "") -> str:
         v = summary.get('best', {}).get(key)
         if v is None or (isinstance(v, float) and not np.isfinite(v)):
-            return "—"
+            return "-"
         return fmt.format(v) + suffix
 
     tiles = [
@@ -290,7 +290,7 @@ def card_overview(cfg: dict, summary: dict, total_params: int, arch: dict) -> No
         _stat_tile(ax, x0 + i * (tile_w + pad), tile_y, tile_w, tile_h,
                    label, big, sub, color)
 
-    # Diagnostic probe, best-over-run from summary.json; '—' when off, so layout still works
+    # Diagnostic probe, best-over-run from summary.json; '-' when off, so layout still works
     tod_tiles = [
         ("TOD MAE",      _b('tod_mae_h', '{:.2f}', ' h'), "hour-of-day error (lower better)",  TEAL),
         ("Clock ±2h",    _b('tod_acc_2h', '{:.0f}', '%'), "origin decoded within 2 h",         SAGE),
@@ -505,7 +505,7 @@ def card_param_breakdown(groups: dict[str, int], total: int) -> None:
 
     head_ax = fig.add_axes([0.0, 0.64, 1.0, 0.36]); head_ax.axis("off")
     _header(head_ax, "Parameters",
-            "Where the parameters live",
+            "Where the parameters are",
             f"Total: {total:,}  ·  largest contributor: {names[0]} ({pct[0]:.1f}%)",
             y_top=0.92)
 
@@ -676,7 +676,7 @@ def card_io_schema(cfg: dict, arch: dict) -> None:
     ax.text(n_x + 0.015, n_y + n_h - 0.060,
             "The BG head emits an ascending fan of risk-space quantiles;\n"
             "there are no dynamics outputs. Carbs / insulin are inputs only;\n"
-            "IS / HGO are simulator latents — dropped, neither in nor out.\n"
+            "IS / HGO are simulator latents: dropped, neither in nor out.\n"
             f"{_forecast_line}",
             fontsize=9, color=SLATE, va="top", family=FONT_BODY,
             transform=ax.transAxes)
@@ -728,7 +728,7 @@ def card_training_recipe(cfg: dict) -> None:
     fig, ax = _setup_card((11.8, 10.2))
     y = _header(ax, "Training recipe",
                 "Knobs in effect for this run",
-                "Resolved config — config.py defaults with CLI-flag overrides applied.")
+                "Resolved config: config.py defaults with CLI-flag overrides applied.")
 
     sections = [
         ("Data", NAVY,
@@ -807,7 +807,7 @@ def card_loss_design(cfg: dict, train: dict[str, np.ndarray]) -> None:
          f"mix weight: α = {_a:.2f}    soft-DTW γ = {config.DILATE_GAMMA:.1f}",
          TEAL),
         ("DILATE temporal (TDI)",
-         "temporal-distortion index — penalizes timing drift",
+         "temporal-distortion index: penalizes timing drift",
          f"mix weight: 1 − α = {1 - _a:.2f}",
          SAGE),
         ("Median MSE  (L_M)",
@@ -827,7 +827,7 @@ def card_loss_design(cfg: dict, train: dict[str, np.ndarray]) -> None:
     head_ax = fig.add_axes([0.0, 0.64, 1.0, 0.36]); head_ax.axis("off")
     _header(head_ax, "Loss design",
             "Composite training objective",
-            f"{_count_word} terms — a quantile pinball, DILATE shape/TDI and a median MSE, "
+            f"{_count_word} terms: a quantile pinball, DILATE shape/TDI and a median MSE, "
             "combined under learned Kendall-Gal uncertainty weights.",
             y_top=0.92)
 
@@ -1065,7 +1065,7 @@ def card_metrics_card(cfg: dict, val: dict[str, np.ndarray]) -> None:
         return yy[idx], int(ss[idx]), last10
 
     def _fmt(v: float, fmt: str) -> str:
-        return fmt.format(v) if np.isfinite(v) else "—"
+        return fmt.format(v) if np.isfinite(v) else "-"
 
     ax.text(0.045, y - 0.005, "METRIC", fontsize=8.5, color=DIMMED, weight="bold", transform=ax.transAxes)
     ax.text(0.585, y - 0.005, "BEST  (STEP)", fontsize=8.5, color=DIMMED, weight="bold", transform=ax.transAxes)
@@ -1083,7 +1083,7 @@ def card_metrics_card(cfg: dict, val: dict[str, np.ndarray]) -> None:
             best, step, l10 = stat(col, hib)
             ax.text(0.045, cur, label, fontsize=9.0, color=INK, family=FONT_BODY,
                     transform=ax.transAxes)
-            best_txt = f"{_fmt(best, bf)}   @ {step:,}" if np.isfinite(best) else "—"
+            best_txt = f"{_fmt(best, bf)}   @ {step:,}" if np.isfinite(best) else "-"
             ax.text(0.585, cur, best_txt,
                     fontsize=9.0, color=INK, family=FONT_MONO, transform=ax.transAxes)
             ax.text(0.835, cur, _fmt(l10, lf),
@@ -1104,7 +1104,7 @@ def card_metrics_card(cfg: dict, val: dict[str, np.ndarray]) -> None:
                                     fc=SOFT_RULE, ec="none", transform=ax.transAxes))
         best, step, l10 = stat(col, True)
         ax.text(0.045, cur, label, fontsize=9.0, color=INK, family=FONT_BODY, transform=ax.transAxes)
-        best_txt = f"{_fmt(best, fmt)}   @ {step:,}" if np.isfinite(best) else "—"
+        best_txt = f"{_fmt(best, fmt)}   @ {step:,}" if np.isfinite(best) else "-"
         ax.text(0.585, cur, best_txt, fontsize=9.0, color=INK, family=FONT_MONO, transform=ax.transAxes)
         ax.text(0.835, cur, _fmt(l10, fmt), fontsize=9.0, color=INK, family=FONT_MONO, transform=ax.transAxes)
         cur -= ROW
@@ -1137,9 +1137,9 @@ def card_evaluation(cfg: dict, reports: dict[str, dict]) -> None:
 
     def _fmt(v, fmt: str = "{:.2f}") -> str:
         try:
-            return fmt.format(float(v)) if v is not None and np.isfinite(float(v)) else "—"
+            return fmt.format(float(v)) if v is not None and np.isfinite(float(v)) else "-"
         except (TypeError, ValueError):
-            return "—"
+            return "-"
 
     cur = y
     color_cycle = {"sim": TEAL}
@@ -1282,7 +1282,7 @@ def card_showcase(cfg: dict, summary: dict,
         out_name = "card_00_showcase.png"
         header_eyebrow = "MODEL CARD"
         header_sub = ("Encoder-only transformer for Type 1 diabetes "
-                      "behavioral-dynamics forecasting  —  "
+                      "behavioral-dynamics forecasting: "
                       "architecture and clinically-relevant performance.")
         chart_subtitle = "Best per horizon"
         excursion_subtitle = "Recall and precision  (best-over-run)"
@@ -1290,7 +1290,7 @@ def card_showcase(cfg: dict, summary: dict,
         out_name = "card_00b_showcase_final.png"
         header_eyebrow = f"MODEL CARD  ·  FINAL STEP  ·  {final_step:,}"
         header_sub = ("Encoder-only transformer for Type 1 diabetes "
-                      "behavioral-dynamics forecasting  —  "
+                      "behavioral-dynamics forecasting: "
                       f"architecture and end-of-training performance (step {final_step:,}).")
         chart_subtitle = f"Final values  (step {final_step:,})"
         excursion_subtitle = f"Recall and precision  (final, step {final_step:,})"
@@ -1315,8 +1315,8 @@ def card_showcase(cfg: dict, summary: dict,
         return val[col] if col in val else np.full_like(val["step"], np.nan, dtype=float)
 
     def _stat_str(v: float, fmt: str, suffix: str = "") -> str:
-        """Hero stat; a non-finite value renders '—' rather than 'nan'."""
-        return "—" if not np.isfinite(v) else fmt.format(v) + suffix
+        """Hero stat; a non-finite value renders '-' rather than 'nan'."""
+        return "-" if not np.isfinite(v) else fmt.format(v) + suffix
 
     def stat_best(col: str, higher_is_better: bool):
         yv = _col_sc(col); sv = val["step"]
@@ -1633,8 +1633,8 @@ def main() -> None:
                     help="checkpoint .pt (default: checkpoints/polyphemus_best.pt)")
     ap.add_argument("--logs", default=str(LOG_DIR),
                     help="run log dir holding training_summary.json / training_log.csv / "
-                         "validation_log.csv (default: logs/). Point this at a model's OWN "
-                         "log dir — e.g. models/logs_<name> — when its checkpoint lives "
+                         "validation_log.csv (default: logs/). Set this to a model's OWN "
+                         "log dir, e.g. models/logs_<name>, when its checkpoint is "
                          "outside checkpoints/ and the repo-root logs/ belongs to another run.")
     args = ap.parse_args()
     ckpt_path = Path(args.checkpoint)
@@ -1652,9 +1652,9 @@ def main() -> None:
     val = _read_csv(log_dir / "validation_log.csv")
     if "step" not in val or len(val["step"]) == 0:
         raise SystemExit(
-            f"{log_dir / 'validation_log.csv'} has no validation rows (header only) — "
+            f"{log_dir / 'validation_log.csv'} has no validation rows (header only); "
             f"the model card needs a run that reached at least one validation "
-            f"(VALIDATION_INTERVAL steps). Point --logs at that run's log dir, e.g. "
+            f"(VALIDATION_INTERVAL steps). Set --logs to that run's log dir, e.g. "
             f"--logs models/logs_<name> --checkpoint models/<name>.pt."
         )
     summary = json.loads((OUT_DIR / "summary.json").read_text())

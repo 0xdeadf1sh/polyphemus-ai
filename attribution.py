@@ -125,7 +125,7 @@ def explain(
     if length < 1 or start < n_ctx or start + length > n_ctx + PREDICTION_PATCHES:
         raise ValueError(
             f"span {target_span} leaves the horizon "
-            f"[{n_ctx}, {n_ctx + PREDICTION_PATCHES}) — nothing was predicted there"
+            f"[{n_ctx}, {n_ctx + PREDICTION_PATCHES}): nothing was predicted there"
         )
 
     with capture_attention(model) as captured:
@@ -135,7 +135,7 @@ def explain(
         )
         assert all(len(calls) == 1 for calls in captured), (
             f"expected one forward per layer, captured "
-            f"{[len(calls) for calls in captured]} — the maps would describe "
+            f"{[len(calls) for calls in captured]}; the maps would describe "
             f"whichever forward happened to land first"
         )
         head_mean = [calls[0][0].mean(dim=0).detach() for calls in captured]

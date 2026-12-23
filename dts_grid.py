@@ -47,7 +47,7 @@ def _as_mgdl(x: np.ndarray, name: str) -> np.ndarray:
     assert np.isfinite(a).all(), f"dts_grid: {name} carries non-finite values"
     assert a.min() >= DTS_UNITS_FLOOR_MGDL, (
         f"dts_grid: {name} has a minimum of {a.min():.4g}, below the physical BG "
-        f"floor of {DTS_UNITS_FLOOR_MGDL} mg/dL — this is the units tripwire, and "
+        f"floor of {DTS_UNITS_FLOOR_MGDL} mg/dL; this is the units tripwire, and "
         "a risk-space or normalized array is what usually trips it"
     )
     import warnings

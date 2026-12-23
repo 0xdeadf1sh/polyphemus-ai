@@ -60,7 +60,7 @@ KERNEL_MASS = {'carb': float(CARB_KERNEL[:PRED].sum()),
 
 # Why an arm didn't run, carried in JSON so a zero never reads as a measurement.
 NO_EVENTS_TO_STRIP = (
-    "no segment carries raw carb/bolus events — this source supplies pre-resolved "
+    "no segment carries raw carb/bolus events; this source supplies pre-resolved "
     "channels only, so an emptied future would be the null arm relabelled"
 )
 
@@ -325,7 +325,7 @@ def _report(ds: str, r: dict) -> None:
         b = r[side]
         if not b['n']:
             if 'not_probed' in b:
-                print(f"  {side:7} NOT PROBED — {b['not_probed']}")
+                print(f"  {side:7} NOT PROBED: {b['not_probed']}")
             continue
         unit = b['unit']
         ladder = '  '.join(f"{d:g}{unit}:{v:+.1f}" for d, v in
@@ -348,7 +348,7 @@ def _report(ds: str, r: dict) -> None:
             print(f"          {arm} rescue after {resc['scored_from_min']}m "
                   f"(n={resc['n']}, cleared/time-beyond): {cells}")
     if 'not_probed' in r['empty_future']['all']:
-        print(f"  empty   NOT PROBED — {r['empty_future']['all']['not_probed']}")
+        print(f"  empty   NOT PROBED: {r['empty_future']['all']['not_probed']}")
     for tag in ('all', 'quiet'):
         e = r['empty_future'][tag]
         if e['n']:
@@ -485,7 +485,7 @@ def _fig_cohort(ds: str, r: dict, step) -> str:
     _panel_rescue(axes[1, 1], r)
     _panel_empty(axes[1, 2], r)
     quiet = 'n/a' if r['n_quiet'] is None else r['n_quiet']
-    fig.suptitle(f"What-if dose response — {F.label(ds)}   "
+    fig.suptitle(f"What-if dose response: {F.label(ds)}   "
                  f"({r['n_windows']} windows, {quiet} quiet · step {step})",
                  x=0.005, ha='left', fontsize=12, color=F.INK)
     fig.tight_layout(rect=(0, 0, 1, 0.965))
@@ -516,7 +516,7 @@ def _parse_args() -> "argparse.Namespace":
                         "of that GI rather than a formula restated here")
     p.add_argument('--insulin-curve-json', default=None, metavar='FILE',
                    help="replace the population bolus kernel with a per-5-min unit-total "
-                        "action curve read from JSON — either a bare array or an object with "
+                        "action curve read from JSON: either a bare array or an object with "
                         "a 'curve_per_5min_unit_total' key. Generate it with "
                         "metrics/curvegen, which links the app's own polyphemus-core; the curve "
                         "mathematics is NOT reimplemented here")

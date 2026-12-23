@@ -383,7 +383,7 @@ def main() -> None:
         stats_path = os.path.join(args.cache, STATS_FILES[args.inputs])
         if not os.path.exists(stats_path):
             sys.exit(
-                f"{stats_path} missing — run: python finetune_data.py "
+                f"{stats_path} missing; run: python finetune_data.py "
                 f"fit-stats --cache {args.cache}"
             )
         stats = load_normalization_stats(stats_path)
@@ -632,7 +632,7 @@ def main() -> None:
         for m in HORIZON_MINUTES:
             r = metrics[m]
             if r["n"] == 0:
-                print(f"  {m:<5} —")
+                print(f"  {m:<5} -")
                 continue
             print(
                 f"  {m:<5} {r['dts_a']:7.2f}  {r['dts_a_band']:7.2f} "
@@ -664,7 +664,7 @@ def main() -> None:
             r = by[s]
             cells = " ".join(
                 "".join(
-                    (f"{r[m][k]:>{w}.2f}" if r[m][k] is not None else f"{'—':>{w}}")
+                    (f"{r[m][k]:>{w}.2f}" if r[m][k] is not None else f"{'-':>{w}}")
                     for m in HORIZON_MINUTES
                 )
                 for _, k in groups

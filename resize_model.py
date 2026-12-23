@@ -208,7 +208,7 @@ def _print_diff(old: dict[str, int], new: dict[str, int],
         changed_any = changed_any or old[k] != new[k]
         print(f'  {marker} {k:<{name_w}}  {str(old[k]):>{old_w}}  ->  {str(new[k]):>{new_w}}')
     if not changed_any:
-        print('  (no parameters changed — config.py already matches)')
+        print('  (no parameters changed; config.py already matches)')
     print()
     print(f'  before = {old_count:>12,}  ({old_count / 1e6:.2f}M)')
     print(f'  after  = {new_count:>12,}  ({new_count / 1e6:.2f}M)')
@@ -252,7 +252,7 @@ def main() -> None:
         help='Override N_LAYERS: transformer depth. More blocks add sequential/'
              'compositional capacity (params and step time grow ~linearly) but '
              'are harder to optimize and raise activation memory (every block '
-             'keeps its activations — there is no gradient checkpointing).')
+             'keeps its activations; there is no gradient checkpointing).')
     parser.add_argument(
         '--heads', type=int, default=None,
         help='Override N_HEADS: temporal attention heads (HEAD_DIM = D_MODEL // '

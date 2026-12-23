@@ -1108,7 +1108,7 @@ class T1DMAIGui:
                     _build_context_from_sim(patient_seed, norm_stats,
                                             self._context_hours)
                 self._reset_chart_view()
-                self.state.status_message = "Ready — press SPACE/Enter to predict"
+                self.state.status_message = "Ready: press SPACE/Enter to predict"
             except Exception as e:
                 traceback.print_exc()
                 self.state.status_message = f"Sim error: {e}"
@@ -1155,7 +1155,7 @@ class T1DMAIGui:
         elif self.state.prediction.attribution is not None:
             self.state.status_message = "Attention strips on"
         elif not self._run_attribution_async():
-            self.state.status_message = "Attention strips on — predict to fill them"
+            self.state.status_message = "Attention strips on: predict to fill them"
         self._needs_redraw = True
 
     def _run_attribution_async(self) -> bool:
@@ -1199,19 +1199,19 @@ class T1DMAIGui:
         forward = self.state.last_forward
         rolls = forward.get('rolls') if forward else None
         if not rolls:
-            self.state.status_message = "No forward recorded — predict first"
+            self.state.status_message = "No forward recorded: predict first"
         elif len(rolls) == 1:
-            self.state.status_message = "One forward — no rolls to step through"
+            self.state.status_message = "One forward: no rolls to step through"
         else:
             forward['index'] = (int(forward.get('index', 0)) + delta) % len(rolls)
             if self.state.attn_overlay_visible:
                 self.state.prediction.attribution = None
                 if not self._run_attribution_async():
-                    self.state.status_message = "Attention busy — try again"
+                    self.state.status_message = "Attention busy: try again"
             else:
                 self.state.status_message = (
                     f"Attention set to {rolls[forward['index']]['label']} "
-                    f"of {len(rolls)} — T to show"
+                    f"of {len(rolls)} (T to show)"
                 )
         self._needs_redraw = True
 
@@ -1252,7 +1252,7 @@ class T1DMAIGui:
             return ''
         return ("Dose painting is off: this checkpoint was trained blind, with "
                 "masked-patch carb / insulin pinned at the no-dose "
-                "fill — a painted override is invisible to it.")
+                "fill; a painted override is invisible to it.")
 
     def _clear_prediction(self) -> None:
         """Drop the shown forecast: it is keyed to the context it was run on."""
@@ -1274,7 +1274,7 @@ class T1DMAIGui:
             self.state.set_tool(TOOL_CURVE_EDITOR)
             ch_name = self.state.channel_names[self.state.selected_edit_channel]
             self.state.status_message = (
-                f"Curve editor ON — editing {ch_name} (Tab to cycle)"
+                f"Curve editor ON: editing {ch_name} (Tab to cycle)"
             )
         self._needs_redraw = True
 
@@ -1291,7 +1291,7 @@ class T1DMAIGui:
             self.state.set_tool(TOOL_PENCIL)
             ch_name = self.state.channel_names[self.state.selected_edit_channel]
             self.state.status_message = (
-                f"Pencil ON — drag to draw {ch_name} "
+                f"Pencil ON: drag to draw {ch_name} "
                 "(Tab = carb/insulin, L = long predict)"
             )
         self._needs_redraw = True
@@ -1321,7 +1321,7 @@ class T1DMAIGui:
         rolls = self._painted_rolls(min_rolls, max_rolls)
         self.state.prediction_rolls = rolls
         self.state.status_message = (
-            f"Long prediction — {rolls * per_roll_h:.0f} h ({rolls} rolls)…"
+            f"Long prediction: {rolls * per_roll_h:.0f} h ({rolls} rolls)..."
         )
         self._run_rolling_async()
 
@@ -1349,7 +1349,7 @@ class T1DMAIGui:
             ct = self.chart_transform
             ct.update(chart_x_min=ct.cx_min + n_added, chart_x_max=ct.cx_max + n_added)
         self.state.status_message = (
-            f"Sim advanced by {hours:.1f}h ({n_new} patches) — "
+            f"Sim advanced by {hours:.1f}h ({n_new} patches); "
             "press SPACE to predict"
         )
 
@@ -1441,7 +1441,7 @@ class T1DMAIGui:
         self.state.clear_overrides()
         self.state.prediction_rolls = 1
         self._reset_chart_view()
-        self.state.status_message = "Reset — press SPACE/Enter to predict"
+        self.state.status_message = "Reset: press SPACE/Enter to predict"
         self._needs_redraw = True
 
     def _do_clear_all(self) -> None:
@@ -1459,7 +1459,7 @@ class T1DMAIGui:
             self.state.bg_raw[:] = DISPLAY_CHANNEL_CLEAR_DEFAULTS[0]
         self.state.clear_overrides()
         self._clear_prediction()
-        self.state.status_message = "Cleared all curves — paint and press Enter"
+        self.state.status_message = "Cleared all curves; paint and press Enter"
         self._needs_redraw = True
 
     def _do_new_patient(self) -> None:
@@ -1485,7 +1485,7 @@ class T1DMAIGui:
                 self.state.sim = sim
                 self._reset_chart_view()
                 self.state.status_message = (
-                    f"New patient (seed {self.state.patient_seed}) — "
+                    f"New patient (seed {self.state.patient_seed}); "
                     "press SPACE/Enter to predict"
                 )
                 self._needs_redraw = True
@@ -2052,7 +2052,7 @@ class T1DMAIGui:
             ("Model", "loaded" if self.model is not None else "none"),
             ("Params", f"{n_params/1e6:.2f}M"),
             ("Device", str(self.device).upper()),
-            ("Pred-start", self.state.active_band_label or "—"),
+            ("Pred-start", self.state.active_band_label or "-"),
         ]
         for k, v in sys_rows:
             self._draw_kv(surface, inner_x, y, inner_w, k, v)
@@ -2233,7 +2233,7 @@ class T1DMAIGui:
                 cy += LINE_GAP_SM
             else:
                 self._draw_kv(surface, cx, cy, cw, "Origin (pred)",
-                              "— (probe off)", val_color=TEXT_DIM_COLOR)
+                              "- (probe off)", val_color=TEXT_DIM_COLOR)
                 cy += LINE_GAP_SM
             y += pred_card_h + ui_px(10)
 
@@ -2848,7 +2848,7 @@ class T1DMAIGui:
         if tool == TOOL_CURVE_EDITOR:
             ch_name = self.state.channel_names[self.state.selected_edit_channel]
             lines = [
-                f"Curve Editor — channel: {ch_name}  (Tab to cycle)",
+                f"Curve Editor, channel: {ch_name}  (Tab to cycle)",
                 "Click in PRED zone to add curve. Drag points to edit. Del = remove. Ctrl+Z = undo.",
                 "Basal +/-1 U/h buttons in sidebar. Enter = predict with overrides. W/E = exit tool",
             ]
@@ -2859,7 +2859,7 @@ class T1DMAIGui:
         elif tool == TOOL_PENCIL:
             ch_name = self.state.channel_names[self.state.selected_edit_channel]
             lines = [
-                f"Pencil — channel: {ch_name}  (Tab to cycle carb/insulin)",
+                f"Pencil, channel: {ch_name}  (Tab to cycle carb/insulin)",
                 "Drag in the PRED zone to draw a dose curve (smoothed). Draw past 2 h to plan ahead.",
                 "L / Shift+Space = long predict (covers your drawing). Ctrl+Z = undo. P = exit tool",
             ]
@@ -3036,7 +3036,7 @@ class T1DMAIGui:
                 withheld if (ch == 0 or blind) else None,
             ))
         assert len(rows) == len(ATTN_ROW_LABELS), (
-            f"{len(rows)} rows for {len(ATTN_ROW_LABELS)} labels — the channel "
+            f"{len(rows)} rows for {len(ATTN_ROW_LABELS)} labels; the channel "
             f"axis and the row labels have diverged"
         )
         return rows
@@ -3412,7 +3412,7 @@ class T1DMAIGui:
         pygame = self.pygame
         pygame.init()
         pygame.display.set_caption(
-            f"T1DMAI — Behavior Prediction  ·  masked doses: "
+            f"T1DMAI Behavior Prediction  /  masked doses: "
             f"{self.state.masked_channel_policy}"
         )
 
@@ -3630,7 +3630,7 @@ def _load_checkpoint_into_model(
     norm_stats = ckpt.get('normalization_stats', {}) or {}
     policy = stored_masked_channel_policy(tc)
     print(f"masked_channel_policy: {policy}"
-          + ('' if 'masked_channel_policy' in tc else ' (absent stamp — announced)'))
+          + ('' if 'masked_channel_policy' in tc else ' (absent stamp: announced)'))
     return model, pp, norm_stats, policy
 
 

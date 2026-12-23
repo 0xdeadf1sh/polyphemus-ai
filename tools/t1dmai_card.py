@@ -37,7 +37,7 @@ def grid_subject(cache) -> int:
     """The authoritative grid: the one subject whose record reaches the test days."""
     hits = [i for i, r in enumerate(cache.subjects) if r['test_start'] >= 0]
     if len(hits) != 1:
-        raise SystemExit(f'cache: {len(hits)} subjects carry test days, expected 1')
+        raise SystemExit(f'cache: {len(hits)} subjects have test days, expected 1')
     return hits[0]
 
 
@@ -141,8 +141,8 @@ def render(variant: str, ids: dict, descs: dict, scores: dict, figs: list[str],
         f'| `{ids[k]}` | {lab} | `{ids[k]}.xnnpack.descriptor.json`, `{descs[k]["artifact"]}`, '
         f'`{ids[k]}.head.bin` | {context_patches(descs[k]) * descs[k]["geometry"]["PATCH_SIZE"]} |'
         for k, lab in (('lora', 'simulator + LoRA'), ('sim', 'simulator only')))
-    reach = ('Every origin carries a model forecast.' if anchored == 100.0 else
-             f'{anchored:.1f}% of origins carry a model forecast; the rest carry the last reading.')
+    reach = ('Every origin has a model forecast.' if anchored == 100.0 else
+             f'{anchored:.1f}% of origins have a model forecast; the rest use the last reading.')
 
     def per_h(k):
         out = []

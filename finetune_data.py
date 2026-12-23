@@ -483,7 +483,7 @@ def finish_cache(app: _ChannelAppender, index: list[dict[str, Any]], out_dir: st
     app.close()
     keys = [r['key'] for r in index]
     assert len(keys) == len(set(keys)), (
-        'duplicate subject keys — a source or PtID block reappeared '
+        'duplicate subject keys: a source or PtID block reappeared '
         'non-contiguously and was processed twice')
     meta = {
         'cache_version': CACHE_VERSION, 'dt_minutes': DT_MINUTES,
@@ -808,7 +808,7 @@ class FinetuneTrainDataset(torch.utils.data.Dataset):
                 s = self._draw_window(rng, rec, raw=raw)
                 if s is not None:
                     return s
-        raise RuntimeError('finetune sampler: window draws exhausted — '
+        raise RuntimeError('finetune sampler: window draws exhausted: '
                            'gap budget or cache too restrictive')
 
     def __getitem__(self, idx: int) -> dict[str, Any]:

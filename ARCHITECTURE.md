@@ -13,7 +13,7 @@ specified suite-wide in
 which is authoritative; [`docs/INFERENCE.md`](docs/INFERENCE.md) maps it onto this
 repository.
 
-Every numeric dimension lives in `config.py`. Formulas here survive a
+Every numeric dimension is in `config.py`. Formulas here survive a
 `resize_model.py` resize; literal values do not.
 
 
@@ -26,14 +26,14 @@ channels keep their true or announced values. Output: `N_QUANTILES` glucose
 quantiles per 5-minute horizon step.
 
 - The withheld patches are always the window's last `PREDICTION_PATCHES +
-  LOOKAHEAD_PATCHES`: the horizon, then a lookahead the head never forecasts — in
+  LOOKAHEAD_PATCHES`: the horizon, then a lookahead the head never forecasts. This holds in
   training, validation and inference.
 - One model for every hour of the day. No day/night split, no per-patient
   parameter.
 
 Everything runs in **Kovatchev risk space**: input, output, target and loss. Only
 reporting converts to mg/dL. The transform makes a 20 mg/dL miss cost about four
-times as much at 60 mg/dL as at 300. That is the model's entire hypoglycemia bias;
+times as much at 60 mg/dL as at 300. That is the model's only hypoglycemia bias;
 no loss term mentions hypoglycemia and nothing is focally reweighted.
 
 The constants are re-anchored so `f(40) = −√10` and `f(400) = +√10`; these are not
@@ -63,7 +63,7 @@ Derived:
 
 | Constant | Definition |
 | --- | --- |
-| `N_INPUT_FEATURES` | 4 — `[bg_absolute, carb_intake, insulin_combined, bg_masked]`; the first three are normalized signals |
+| `N_INPUT_FEATURES` | 4: `[bg_absolute, carb_intake, insulin_combined, bg_masked]`; the first three are normalized signals |
 | `PATCH_DIM` | `PATCH_SIZE × N_INPUT_FEATURES` |
 | `PREDICTION_PATCHES` | `PREDICTION_HORIZON_HOURS × 60 / (PATCH_SIZE × 5)` |
 | `MASKED_PATCHES` | `PREDICTION_PATCHES + LOOKAHEAD_PATCHES` (`LOOKAHEAD_PATCHES = 2`) |
@@ -88,8 +88,8 @@ the zero-dose fill. The collate left-pads, so the horizon and lookahead are ever
 batch row's trailing slice and the head reads them by slice. No span sampler,
 padded head slot or validity flag.
 
-The lookahead's `LOOKAHEAD_PATCHES` patches carry the horizon's dose policy and
-no target. They give the last horizon patch real trunk states to its right, so
+The lookahead's `LOOKAHEAD_PATCHES` patches follow the horizon's dose policy and
+have no target. They give the last horizon patch real trunk states to its right, so
 the spline below never repeats the last horizon node. Two cover every step's
 cubic support: the last step of patch `P` reads up to node `P + 2`.
 
@@ -103,7 +103,7 @@ columns are `d = 1..4`.
 gap). A gap withholds its glucose, keeps its logged doses under either policy, is
 blocked from visible rows, and has no head row. The mask comes from the bit, not
 position, so gaps and horizon share one rule. The last context patch is never a
-gap — the anchor is read off it — and `inference._assert_mask_announced` refuses a
+gap (the anchor is read off it), and `inference._assert_mask_announced` refuses a
 window that flags it. Simulator windows have no gaps.
 
 
@@ -132,7 +132,7 @@ features.
   input, target and anchor, so a live CGM stream needs no on-device filter.
 - Insulin sensitivity and hepatic glucose output stay in the cache, unseen by the
   model: a real CGM cannot observe them.
-- The dose channels are **rates** — grams entering the blood, units acting — per
+- The dose channels are **rates** (grams entering the blood, units acting) per
   5-minute step. Pretraining takes them from the simulator.
   `metrics/core/features.py` converts bare logged amounts with population-mean
   kernels; `Segment.carb_curve` / `Segment.insulin_curve` supply resolved series
@@ -143,7 +143,7 @@ features.
 Features are step-major: feature `f` is `[:, f::N_INPUT_FEATURES]`. On a
 **masked** patch, `bg_absolute` is **zeroed**, `bg_masked` is 1.0 in all
 `PATCH_SIZE` columns of feat 3, and the dose features **still carry the
-appearance and action curves per step** (not instants, not a delivery schedule —
+appearance and action curves per step** (not instants, not a delivery schedule;
 `SPEC/invariants.md` §5): simulator values in training, the caller's announcement
 at inference.
 
@@ -205,7 +205,7 @@ Contexts are left-padded to the batch maximum, not `MAX_SEQ_LEN`. Padding rows a
 columns are blocked, then the diagonal is forced True everywhere so no softmax is
 fully masked. Padding outputs are never read.
 
-`utils.create_attention_mask_from_visible` builds it in four load-bearing lines
+`utils.create_attention_mask_from_visible` builds it in four lines, each required,
 with no memo: context length and gaps vary per sample with no cheap key, so a memo
 would silently reuse another sample's mask. It reaches
 `scaled_dot_product_attention` as **bool** (True = attend). `T1DMAI.forward` adds
@@ -214,8 +214,8 @@ map batch onto heads. Nothing additive is materialised per layer.
 
 The fused kernel returns no weights. `TemporalSelfAttention.attn_sink` is a
 diagnostic tap, `None` except on the attribution path; armed, it collects
-`model.attention_weights(q, k, attn_mask)` — the same softmax from the same
-post-QK-norm, post-RoPE `q`, `k` — as one `(B, H, T, T)` per layer per forward.
+`model.attention_weights(q, k, attn_mask)` (the same softmax from the same
+post-QK-norm, post-RoPE `q`, `k`) as one `(B, H, T, T)` per layer per forward.
 The branch is static and value-neutral; training and export never see it.
 
 
@@ -230,7 +230,7 @@ the last context patch.
 
 SiLU MLP `Linear(D_MODEL, BG_HEAD_HIDDEN) → SiLU → Linear → SiLU →
 Linear(BG_HEAD_HIDDEN, 1 + 2·N_SPREADS)`, once per 5-minute step. Columns: median
-offset, then `2 · N_SPREADS` spreads — a frozen layout that is also the export's
+offset, then `2 · N_SPREADS` spreads, a frozen layout that is also the export's
 graph cut.
 
 ```
@@ -286,19 +286,19 @@ SiLU MLP, 2 layers. Classifies each horizon patch's hour into
 (`polyphemus-common/SPEC/invariants.md` §6). Runs on every horizon patch, no
 pooling, no clock input.
 
-- **Loss**: cross-entropy against a wrapped-Gaussian soft label of width
+- The **loss** is cross-entropy against a wrapped-Gaussian soft label of width
   `TIME_PROBE_LABEL_SMOOTH_BINS`; row `p`'s target is `slot_hour[:, p]`.
-- **Cross-window coupling**: `data.py` ships window `k + 1`, the same trajectory
+- For **cross-window coupling**, `data.py` ships window `k + 1`, the same trajectory
   one horizon later, teacher-forced, same context length. A penalty in the
   `(cos, sin)` plane (stable across midnight) ties the two origin phases to exactly
   one horizon apart. Cache rows end at the tail, so there the pair shifts one
   horizon BACKWARD; the advance is signed. No within-window term: one forward
   already makes the patches consistent.
-- **Gradient**: `TIME_PROBE_DETACH = False` (released) lets it reach the trunk,
-  pushing the glucose head's inputs to encode circadian phase. It never feeds
+- `TIME_PROBE_DETACH = False` (released) lets the **gradient** reach the trunk,
+  pushing the glucose head's inputs to encode circadian phase. The probe never feeds
   `q_tau` or `median`, and `L_tod` never enters validation loss or selection.
-- **Decode**: softmax, resultant vector; angle = hour, length = confidence
-  `R ∈ [0, 1]`. Circular geometry lives in `utils` (decode in torch, clock-face
+- The **decode** is a softmax, then the resultant vector; angle = hour, length = confidence
+  `R ∈ [0, 1]`. Circular geometry is in `utils` (decode in torch, clock-face
   wedges in numpy), shared by the pygame and matplotlib renderers.
 - `TIME_PROBE_ENABLED = False` leaves it unbuilt; the forward is bit-identical to
   a model without it.
@@ -333,10 +333,10 @@ On the median only, one call per batch, horizon flattened patch-major to
 a level component. Dividing by `H` makes `L_D` per-step, so its scale and
 `DILATE_ALPHA`'s meaning hold at any horizon.
 
-- **Shape**: soft-DTW divergence `sDTW(m, y) − ½ sDTW(m, m) − ½ sDTW(y, y)`. The
+- The **shape** term is the soft-DTW divergence `sDTW(m, y) − ½ sDTW(m, m) − ½ sDTW(y, y)`. The
   self-terms make loss and gradient vanish at a perfect match; the target
   self-term is constant and detached.
-- **TDI**: soft alignment contracted with `Ω[i,j] = ((i−j)/H)²`, which is the
+- **TDI** is the soft alignment contracted with `Ω[i,j] = ((i−j)/H)²`, which is the
   directional derivative of soft-DTW along `Ω`. Computed as a one-sided finite
   difference: one extra forward on the existing backward, no alignment matrix, no
   second-order autograd. Gradient exact to `O(DILATE_TDI_FD_EPS)`.
@@ -372,7 +372,7 @@ model's.
 ### Kendall-Gal weighting
 
 The `+ log_σ` terms stop a weight collapsing to zero. Both init at
-`KENDALL_LOGVAR_INIT`, clamp to `[-7, 7]`. They live on `KendallGalWeighting`, not
+`KENDALL_LOGVAR_INIT`, clamp to `[-7, 7]`. They are on `KendallGalWeighting`, not
 the model, so the EMA excludes them structurally. AdamW group with
 `weight_decay = 0` (a log-variance must not decay to zero); saved under
 `weighting_state_dict`. Gradient clipping covers model parameters only: a log-σ
@@ -417,7 +417,7 @@ independent periodic `polyphemus_step_{N}.pt`. Each holds `training_config`
 (architecture), normalization stats, EMA shadow, weighting module, and the
 `arch_version` (`risk-v8`) / `loss_schema` tags. Resume and the exporter's
 `load_model` refuse another `arch_version`. No clinically-selected checkpoint:
-risk-space geometry and band-edge detectors already carry the clinical bias.
+risk-space geometry and band-edge detectors already include the clinical bias.
 
 
 ## Validation
@@ -433,11 +433,11 @@ Every `VALIDATION_INTERVAL` steps, on a fixed held-out pool of
   `night_bg_rmse_{h}_n`); `n = 0` means the probe did not run.
 - **Outputs.** `logs/validation_log.csv` is the record and holds every metric.
   Stdout gets a `Metric | Value | Prev` table, coloured against published
-  thresholds, with trend arrows, carrying the families worth a glance at a
-  1000-step cadence — calibration above all, since `val_loss_total` can improve
+  thresholds, with trend arrows, for the families meant to be read at a
+  1000-step cadence: calibration above all, since `val_loss_total` can improve
   while the band misses its level.
 - **Empty values.** An empty section drops its header. In a per-horizon,
-  per-region or per-`d` family an empty bin shows `—` in place; a standalone row
+  per-region or per-`d` family an empty bin shows `-` in place; a standalone row
   with no value is omitted. A vanished row would read as uncomputed, and `0` as a
   zero rate.
 - **One forward per batch.** `val_loss_total`, selection and the horizon-keyed
@@ -465,13 +465,13 @@ two context widths cannot silently score different window sets.
 
 `metrics/scoring.py`, each binned on `d`, mg/dL in and out:
 
-- **CRPS** — strictly proper, whole fan;
-- **Winkler** — interval score per nominal central level;
-- **coverage with sharpness** — width always beside coverage, since any band
+- **CRPS** is strictly proper and scores the whole fan;
+- **Winkler** is the interval score per nominal central level;
+- **coverage with sharpness** puts width always beside coverage, since any band
   widens to any coverage;
-- **joint coverage** — whole path inside the band, labelled apart from the
+- **joint coverage** counts the whole path inside the band, labelled apart from the
   per-step marginal that bounds it;
-- **hypo alarm operating curve** — sweeps the band-edge τ; detection rate, false
+- the **hypo alarm operating curve** sweeps the band-edge τ and gives detection rate, false
   alarms per day and **median lead time in minutes** together, since a detection at
   a two-minute lead is not a usable alarm.
 
@@ -479,7 +479,7 @@ No pass/fail thresholds; `metrics.protocols.threshold` raises.
 
 ### Table sections
 
-| Section | What it carries |
+| Section | What it contains |
 | --- | --- |
 | Training & internal losses | `val_loss_total` and `val_loss_Q`, the selection scalar and its pinball half |
 | BG forecast (RMSE / MAE) | Single-pass horizons, 30 / 60 / 120 min, both error measures |
@@ -571,7 +571,7 @@ deployable correction comes from `calibrate_conformal.py` after training.
 
 ### Tail-arm breakdown
 
-The same forward, split by tail arm. `data.py` carries the arm index and its two
+The same forward, split by tail arm. `data.py` passes the arm index and its two
 boundary doses (intended bolus U, logged carbohydrate g, zero if absent) through
 `_build_sample` and `collate_fn`. A window with no cache row has arm `-1`, no
 group.
@@ -619,18 +619,18 @@ none.
 
 ## Report metric basis
 
-Every record names its basis:
+Every record states its basis:
 
-- **Median line**, `f_inv(median)`: what published forecasters report; the basis
+- The **median line**, `f_inv(median)`, is what published forecasters report and the basis
   for peer comparison and selection scalars.
-- **Band-scored**, `clip(true, q[METRIC_BAND_TAU_LO], q[METRIC_BAND_TAU_HI])`:
-  distance to the nearer inner-band edge, zero inside. Describes band geometry;
+- The **band-scored** basis, `clip(true, q[METRIC_BAND_TAU_LO], q[METRIC_BAND_TAU_HI])`, gives the
+  distance to the nearer inner-band edge, zero inside. It describes band geometry;
   bounded above by median-line error and → 0 as the band widens, so it neither
   orders checkpoints nor compares with point forecasts.
 
 A degenerate band reproduces median-line numbers exactly. Persistence has no band,
 so the skill baseline is a point forecast under both. Per horizon, realized band
-coverage and mean width (mg/dL) sit beside the headline.
+coverage and mean width (mg/dL) are beside the headline.
 
 
 ## Normalization statistics
@@ -707,7 +707,7 @@ capped and uncapped runs score the same windows. Recorded in `training_config` a
 
 **Reuse.** Index → row by `patient_seed % slab_size` in the partition's disjoint
 slab. The origin is pinned to the boundary, so a reused row varies only in arm and
-context width — 4 × 169 = 676 windows — and its target is one of four tails.
+context width (4 × 169 = 676 windows), and its target is one of four tails.
 Stored float32, below the simulator's noise floor. If the pool is smaller than the
 run's sample count, the dataset prints a one-line reuse factor.
 
@@ -740,7 +740,7 @@ written alongside, so a consumer can take the last `P + L + 1` rows of `hidden`
 as nodes, apply `step_weight`, run the head outside the graph, and adapt it
 without re-exporting.
 
-The descriptor is `schema_version` 2 and names `LOOKAHEAD_PATCHES`,
+The descriptor is `schema_version` 2 and lists `LOOKAHEAD_PATCHES`,
 `SPLINE_NODES = P + L + 1` and the spread growth. `load_model` refuses an `arch_version` other than
 `config.ARCH_VERSION`. Each engine module checks on host that the modified forward
 matches the stock `head_raw` for a plain forecast and for a context gap.

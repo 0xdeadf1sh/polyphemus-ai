@@ -25,7 +25,7 @@ __all__ = [
 
 POOLED_NOT_COMPARABLE = (
     "pooled over d: an average over the protocol's mask distribution, not over a "
-    "difficulty — comparable only within one fixed protocol, never a selection metric"
+    "difficulty; comparable only within one fixed protocol, never a selection metric"
 )
 
 CRPS_PWL = 'pwl'
@@ -43,7 +43,7 @@ def _assert_mgdl(a: np.ndarray, name: str) -> None:
         raise AssertionError(f"{name}: no finite values")
     lo, hi = float(v[finite].min()), float(v[finite].max())
     assert lo >= BG_CLAMP_MIN - 1e-3, (
-        f"{name} min {lo:.4f} < BG_CLAMP_MIN ({BG_CLAMP_MIN}) mg/dL — this module "
+        f"{name} min {lo:.4f} < BG_CLAMP_MIN ({BG_CLAMP_MIN}) mg/dL; this module "
         f"scores in mg/dL physical space only; a risk-space fan ([-6.82, +3.16]) or "
         f"a z-space one reaches here through a missing kovatchev_f_inv")
     assert hi <= BG_CLAMP_MAX + 1e-3, (
@@ -64,7 +64,7 @@ def _check_fan(q: np.ndarray, true: np.ndarray, d: np.ndarray,
     assert np.issubdtype(d.dtype, np.integer), f"d must be integer, got {d.dtype}"
     assert (d >= 1).all(), (
         "d must be >= 1 (distance in patches to the nearest visible evidence); "
-        "d == 0 is a PADDED head slot — filter on `valid` before scoring")
+        "d == 0 is a PADDED head slot; filter on `valid` before scoring")
     assert K == lv.size, f"fan has K={K} levels, `levels` has {lv.size}"
     assert lv.ndim == 1 and (np.diff(lv) > 0).all(), "levels must be ascending"
     assert 0.0 < lv[0] and lv[-1] < 1.0, "levels must lie strictly inside (0, 1)"

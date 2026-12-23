@@ -33,7 +33,7 @@ def threshold(name: str) -> float:
     raise LookupError(
         f"threshold '{name}' is UNSET: no reference pretrain exists yet, so "
         f"there is no run to read it from. Measure it, then add it to "
-        f"protocols.THRESHOLDS — do not substitute an estimate."
+        f"protocols.THRESHOLDS; do not substitute an estimate."
     )
 
 
@@ -166,7 +166,7 @@ def context_note(n_ctx: int) -> str:
     return (
         f"  n_ctx = {int(n_ctx)} patches ({int(n_ctx) / _PATCHES_PER_HOUR:.1f} h); "
         f"training draws n_ctx ~ U{{{MIN_CONTEXT_PATCHES}..{MAX_CONTEXT_PATCHES}}}, "
-        f"mean {mean_p:.1f} patches ({mean_p / _PATCHES_PER_HOUR:.1f} h) — this "
+        f"mean {mean_p:.1f} patches ({mean_p / _PATCHES_PER_HOUR:.1f} h); this "
         f"width is 1 of {widths} sampled widths"
     )
 

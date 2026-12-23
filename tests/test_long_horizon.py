@@ -57,7 +57,7 @@ def test_an_8h_config_writes_every_declared_column_and_selects_on_8h():
     assert not missing, missing
     assert 'val_loss_total_8h' in r['cols'] and 'bg_rmse_480' in r['cols']
     loss = next(ln for ln in r['table'].splitlines() if 'val_loss_total' in ln)
-    assert ' / ' in loss and '—' not in loss.split('│')[2], loss
+    assert ' / ' in loss and ' / - ' not in loss.split('│')[2], loss
 
 
 def test_a_long_run_shows_the_roughness_reference_in_the_label(monkeypatch):

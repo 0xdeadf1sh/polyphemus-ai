@@ -400,7 +400,7 @@ class T1DMAIDataset(Dataset):
             meta_path = os.path.join(cache_path, 'meta.json')
             if not os.path.exists(meta_path):
                 raise FileNotFoundError(
-                    f"Cache path {cache_path!r} is missing meta.json — "
+                    f"Cache path {cache_path!r} is missing meta.json: "
                     "did you run polyphemus-sim/cache_simulator.py to populate it, or did "
                     "the build crash mid-way? Re-run polyphemus-sim/cache_simulator.py."
                 )
@@ -417,8 +417,8 @@ class T1DMAIDataset(Dataset):
             if missing:
                 raise ValueError(
                     f"Cache meta.json at {cache_path!r} is missing keys "
-                    f"{missing}. Cache was built by an older cache_simulator "
-                    "— rebuild it with polyphemus-sim/cache_simulator.py."
+                    f"{missing}. Cache was built by an older cache_simulator; "
+                    "rebuild it with polyphemus-sim/cache_simulator.py."
                 )
 
             cache_format = str(meta['cache_format'])
@@ -481,7 +481,7 @@ class T1DMAIDataset(Dataset):
                     f"Cache patient_uniform_sample_prob={cache_uniform} disagrees "
                     f"with dataset patient_uniform_sample_prob="
                     f"{patient_uniform_sample_prob}. The uniform-skill mix is "
-                    "baked into cache rows at build time — rebuild the cache or "
+                    "baked into cache rows at build time; rebuild the cache or "
                     "change the dataset/training config."
                 )
             cache_channels = tuple(meta['channels'])
@@ -543,13 +543,13 @@ class T1DMAIDataset(Dataset):
                     raise ValueError(
                         f"Cache channel {name!r} is not a blosc2 NDArray "
                         f"(got {type(arr).__name__}). The cache directory "
-                        "is corrupt or built by a different tool — rebuild it."
+                        "is corrupt or built by a different tool; rebuild it."
                     )
                 if tuple(arr.shape) != expected_shape:
                     raise ValueError(
                         f"Cache channel {name!r} has shape {tuple(arr.shape)}, "
                         f"expected {expected_shape} from meta.json. The cache "
-                        "directory is corrupt or partially-written — rebuild it."
+                        "directory is corrupt or partially-written; rebuild it."
                     )
                 arrays[name] = arr
             self._cache_arrays = arrays
@@ -955,7 +955,7 @@ def _pad_and_mask(
     bit = patches[..., BG_MASKED_FEAT::N_INPUT_FEATURES]
     assert bit.shape[-1] == PATCH_SIZE, (
         f"feat {BG_MASKED_FEAT} stride slice gave {bit.shape[-1]} columns, "
-        f"expected PATCH_SIZE={PATCH_SIZE} — the step-major layout is broken"
+        f"expected PATCH_SIZE={PATCH_SIZE}; the step-major layout is broken"
     )
     assert bool((bit == bit[..., :1]).all()), (
         "the bg_masked bit differs across a patch's step-major columns"

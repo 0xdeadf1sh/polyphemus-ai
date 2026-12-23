@@ -84,7 +84,7 @@ def monkeypatch_module():
 
 
 def _coverage_rows(table: str) -> "list[str]":
-    """Keyed on the rendered VALUE, not the label: an uncovered bin renders ``—`` with no width."""
+    """Keyed on the rendered VALUE, not the label: an uncovered bin renders ``-`` with no width."""
     return [line for line in table.splitlines()
             if any(k in line for k in _COV_LABELS) and _COV_VALUE.search(line)]
 
@@ -580,12 +580,12 @@ def test_slices_merge_into_one_record():
 
 
 def test_a_pooled_row_prints_a_pair_and_a_per_minute_row_does_not():
-    """A 2 h model has no whole-horizon half: its pooled rows print ``x / —``."""
+    """A 2 h model has no whole-horizon half: its pooled rows print ``x / -``."""
     page = train._strip_ansi(train._render_validation_table(
         1, {'val_loss_total': 1.25, 'bg_rmse_30': 14.0}, None))
     loss = next(ln for ln in page.splitlines() if 'val_loss_total' in ln)
     rmse = next(ln for ln in page.splitlines() if 'bg_rmse @30m' in ln)
-    assert ('+1.2500 / ' + ('—' if not train.LONG_VALIDATION else '')) in loss, loss
+    assert ('+1.2500 / ' + ('- ' if not train.LONG_VALIDATION else '')) in loss, loss
     assert ' / ' not in rmse.split('│')[2], rmse
     assert train.is_paired_key('clarke_A_pct') and not train.is_paired_key('crps@30')
     assert not train.is_paired_key('tod_mae_h') and not train.is_paired_key('bg_rmse_30_n')

@@ -43,7 +43,7 @@ def _check_policy(ckpt: dict, blind: bool) -> str:
         raise SystemExit(
             f"masked_channel_policy mismatch: the checkpoint was trained "
             f"{stored!r} and this fit would run {wanted!r}. The delta lands in "
-            "ckpt['conformal_delta'] and every inference call handed it applies "
+            "ckpt['conformal_delta'] and every inference call given it applies "
             "it, so a band fitted on the other regime would ship. "
             + ('Drop --blind.' if blind else 'Pass --blind.')
         )
@@ -109,7 +109,7 @@ def main() -> None:
     ap.add_argument('--blind', action='store_true',
                     help="fit under the blind policy train.py trains with --blind: "
                          "nothing announced in the future zone. Must match the "
-                         "checkpoint's masked_channel_policy — a mismatch is refused")
+                         "checkpoint's masked_channel_policy; a mismatch is refused")
     args = ap.parse_args()
 
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -149,7 +149,7 @@ def main() -> None:
           f"(of {len(test['q'])} windows, {len(set(test['patient']))} patients)")
     print(f"  {'':<28}{'raw':>9}{'marginal':>10}{'binned':>9}   target")
     print(f"  {'90% coverage':<28}{r[0]:9.3f}{m[0]:10.3f}{c[0]:9.3f}    0.90")
-    print(f"  {'mean 90% width (mg/dL)':<28}{r[3]:9.1f}{m[3]:10.1f}{c[3]:9.1f}      —")
+    print(f"  {'mean 90% width (mg/dL)':<28}{r[3]:9.1f}{m[3]:10.1f}{c[3]:9.1f}      -")
     print(f"  {'truth below lower-05 edge':<28}{r[1]:9.3f}{m[1]:10.3f}{c[1]:9.3f}    0.05")
     print(f"  {'truth below tau=0.10 (hypo)':<28}{r[2]:9.3f}{m[2]:10.3f}{c[2]:9.3f}    0.10")
 

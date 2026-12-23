@@ -34,7 +34,7 @@ def forecast_destination(q: np.ndarray, median_idx: int) -> np.ndarray:
 def region_bin(destination: np.ndarray) -> np.ndarray:
     """``(N,)`` region-bin index in ``[0, N_REGION_BINS)`` for each destination."""
     d = np.asarray(destination, dtype=np.float64)
-    assert np.isfinite(d).all(), "non-finite forecast destination — cannot bin"
+    assert np.isfinite(d).all(), "non-finite forecast destination: cannot bin"
     return np.searchsorted(np.asarray(REGION_EDGES, dtype=np.float64), d,
                            side='right').astype(np.int64)
 

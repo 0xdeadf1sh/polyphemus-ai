@@ -3,14 +3,12 @@
 Operating procedure for a pretraining job: capacity, context window,
 normalization statistics, run. `docs/USAGE.md` describes the model.
 
----
-
 ## The short version
 
 ```bash
 cd ~/Desktop/polyphemus-ai
 
-# 1. capacity — writes config.py
+# 1. capacity (writes config.py)
 venv/bin/python resize_model.py --d-model 128 --heads 8 --layers 8
 
 # 2. statistics must match the pool
@@ -28,8 +26,6 @@ reaching the cache) and runs a different torch than the venv pins. The exporters
 run under `.venv-export` (§5); the zoo's Chronos-2, TimesFM 2.5 and Timestral
 under `.venv-zoo` (`requirements-zoo.txt`).
 
----
-
 ## 1. Capacity
 
 `resize_model.py` rewrites `config.py`. There is no CLI flag, because every
@@ -42,7 +38,7 @@ module reads its dimensions from `config` at import.
 | medium | `--d-model 128 --heads 8 --layers 8` | 2,155,539 |
 
 `FFN_DIM`, `BG_HEAD_HIDDEN` and `TIME_PROBE_HIDDEN` are multiples of `D_MODEL`.
-`HEAD_DIM = D_MODEL // N_HEADS` is 16 at all three rungs. The model carries no
+`HEAD_DIM = D_MODEL // N_HEADS` is 16 at all three rungs. The model has no
 buffers.
 
 `--report-only` prints the projection and writes nothing:
@@ -50,8 +46,6 @@ buffers.
 ```bash
 venv/bin/python resize_model.py --d-model 32 --heads 2 --layers 2 --report-only
 ```
-
----
 
 ## 2. Context window
 
@@ -87,8 +81,6 @@ venv/bin/python resize_model.py --min-context-patches 48 --max-context-patches 9
 - **Attention cost is quadratic in `MAX_SEQ_LEN`:** 100 costs about 3.7× the
   attention memory of 52; 148 about 8.1×.
 
----
-
 ## 3. Pool and statistics
 
 Two pools, both 10⁶ rows. Neither loads: they predate the counterfactual tails,
@@ -121,13 +113,11 @@ covers a fault that otherwise yields a complete, plausible validation table:
 | check | what is otherwise silent |
 | --- | --- |
 | statistics match this pool | no code path opens `<cache>/normalization_stats.json`; the CWD file wins |
-| pool identity | `data.py` compares the geometry keys, warmup, `dt_minutes`, channels and format — not `hypo_oversample` or `hypo_min_frac`, the only fields that distinguish the two pools |
+| pool identity | `data.py` compares the geometry keys, warmup, `dt_minutes`, channels and format, not `hypo_oversample` or `hypo_min_frac`, the only fields that distinguish the two pools |
 | pool is complete | the `.partial` staging files are full-size from the first byte, so a half-built cache looks finished by size alone |
 | statistics well-formed | one entry per channel, each `std > 0`; a zero std divides by `0 + 1e-8` and scales that channel by about 1e8 |
 
 It is advisory; nothing calls it automatically.
-
----
 
 ## 4. Running
 
@@ -186,7 +176,7 @@ event count; some bins are small.
 
 On a cache run a second box follows: forecast figures by tail arm and by
 boundary-dose size, the truth's roughness beside the model's, and two paired
-rescue lines — `none` vs `carbs` below 70 mg/dL, `none` vs `bolus` above 180 —
+rescue lines (`none` vs `carbs` below 70 mg/dL, `none` vs `bolus` above 180),
 each with the truth's share, the model's, and an n for both. These are the run's
 only rescue figures. CSV columns: `arm_<group>_<metric>` and
 `arm_rescue_<side>_<tag>_<stat>`.
@@ -214,8 +204,6 @@ Reports whether every logged loss stayed finite, `loss_ema` fell, the per-`d`
 columns are populated, and a best checkpoint was written. A missing checkpoint
 signals a NaN reaching validation: `nan < best` is False against the initial
 infinity.
-
----
 
 ## 5. Release
 
@@ -254,8 +242,6 @@ explicitly:
 ./deploy_model.sh checkpoints/polyphemus_best.pt d16_dilate
 ```
 
----
-
 ## Worked example: nano at 48 h on the balanced pool
 
 ```bash
@@ -275,8 +261,6 @@ venv/bin/python train.py \
 
 venv/bin/python scratch/smoke_report.py
 ```
-
----
 
 ## Tests
 

@@ -36,7 +36,7 @@ def _import_litert_torch():
         except ImportError:
             continue
     raise SystemExit(
-        "neither litert_torch nor ai_edge_torch is importable — "
+        "neither litert_torch nor ai_edge_torch is importable; run "
         "`exporter_venv/bin/pip install litert-torch` first"
     )
 

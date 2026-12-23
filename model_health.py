@@ -71,7 +71,7 @@ LEGEND = (
     ('near-init', f'|std/init_std − 1| < {DRIFT_NEAR_INIT}'),
     ('context', f'truncation Δ < {CTX_TRUNC_TOL_PCT}% ⇒ patches beyond it unused'),
     ('width ladder', f'Δ < {LADDER_TOL_PCT}% at half width ⇒ SHRINK; Δ > {LADDER_HURT_PCT}% at 3/4 width ⇒ binding'),
-    ('colours', 'green = in range / load-bearing; yellow = under-used, removable, stale, weak; '
+    ('colours', 'green = in range / needed; yellow = under-used, removable, stale, weak; '
                 f'red = over-used, dominant, binding, or a part whose ablation costs > {50.0:.0f}%'),
 )
 ABLATE_LOAD_BEARING_PCT = 50.0   # ablation Δ above this % ⇒ single point of failure (red)
@@ -726,7 +726,7 @@ def build_verdicts(
             min_blk = min(l.ablate_block_pct for l in layers)
             saturated_d = min_blk > 10.0 * BLOCK_ABLATE_REMOVABLE_PCT
             ev.append(f'weakest block skip costs {min_blk:+.2f}%'
-                      + (' — every block load-bearing' if saturated_d else ''))
+                      + ('; every block is needed' if saturated_d else ''))
             vd, sug = ('GROW', f'--layers {L + 1}') if (saturated_d and saturated_w) else ('KEEP', '')
         else:
             vd, sug = ('GROW', f'--layers {L + 1}') if saturated_w else ('KEEP', '')
@@ -783,7 +783,7 @@ def build_verdicts(
         ev.append(f'{n_stale_ffn} stale FFN matrices')
     mult = arch.ffn_dim // arch.d_model
     sug_shrink = (f'--ffn-mult {mult // 2}' if mult >= 2
-                  else 'already 1×D — FFN width tracks D_MODEL; lower --d-model instead')
+                  else 'already 1×D; FFN width tracks D_MODEL; lower --d-model instead')
     sug_grow = f'--ffn-mult {mult * 2 if mult >= 1 else 2}'
     if mean_util_ffn < RANK_UTIL_SHRINK or eff_active < ACTIVE_FRAC_SHRINK:
         vd = 'SHRINK'
@@ -826,7 +826,7 @@ def build_verdicts(
         ev.append(f'{n_stale_bg} stale BG-head matrices')
     mult_bg = arch.bg_head_hidden // arch.d_model
     sug_shrink = (f'--bg-head-hidden-mult {mult_bg // 2}' if mult_bg >= 2
-                  else 'already 1×D — head width tracks D_MODEL; lower --d-model instead')
+                  else 'already 1×D; head width tracks D_MODEL; lower --d-model instead')
     sug_grow = f'--bg-head-hidden-mult {mult_bg * 2 if mult_bg >= 1 else 2}'
     mu = float(np.mean(bg_util))
     if mu < RANK_UTIL_SHRINK or eff_active < ACTIVE_FRAC_SHRINK:
@@ -873,7 +873,7 @@ def build_verdicts(
           'per-step column norm (step 0..S-1), bg feature: '
           + ', '.join(f'{in_use[s * N_INPUT_FEATURES]:.3f}' for s in range(arch.patch_size))]
     verdicts.append(Verdict('PATCH_SIZE', str(arch.patch_size), 'NOTE',
-                            'structural — retrain required (resize_model.py --patch-size)', ev,
+                            'structural: retrain required (resize_model.py --patch-size)', ev,
                             {'dead_feature_cols': dead_feat, 'bg_masked_rel_weight': bit_rel,
                              'per_feature_norm': per_feat}))
 
@@ -885,7 +885,7 @@ def build_verdicts(
     vd, sug, detail = 'NOTE', '', {}
     if data:
         c = data['context']
-        ev.append('attention reach on masked query rows, hours to reach 50/90/99% of mass — '
+        ev.append('attention reach on masked query rows, hours to reach 50/90/99% of mass: '
                   f"final layer {c['final_reach'][0]:.1f}/{c['final_reach'][1]:.1f}/{c['final_reach'][2]:.1f}, "
                   f"rollout {c['roll_reach'][0]:.1f}/{c['roll_reach'][1]:.1f}/{c['roll_reach'][2]:.1f}")
         ev.append('per-layer p90 reach (h): ' + ', '.join(f'{x:.1f}' for x in c['layer_reach_p90']))
@@ -930,7 +930,7 @@ def build_verdicts(
         for v in verdicts:
             if v.verdict in ('SHRINK', 'GROW'):
                 v.verdict, v.suggest = 'KEEP', ''
-                v.evidence.insert(0, '[undertrained — verdict suppressed]')
+                v.evidence.insert(0, '[undertrained: verdict suppressed]')
 
     return {'verdicts': verdicts, 'spectra': spectra, 'undertrained': undertrained,
             'layers': layers, 'heads': heads}
@@ -1010,7 +1010,7 @@ def run_data_pass(
 
         cache_path = tc.get('cache_path', 'simulator_cache/')
         if not Path(cache_path, 'meta.json').exists():
-            print(f"[data] cache {cache_path!r} unavailable — skipping data pass")
+            print(f"[data] cache {cache_path!r} unavailable; skipping data pass")
             return None
         policy = checkpoint_masked_channel_policy(ckpt)
         ds = T1DMAIDataset(
@@ -1416,7 +1416,7 @@ def print_report(
     ph = arch.patch_hours
 
     print(hr('═'))
-    print(f"  {C.bold(f'T1DMAI model health — {path}')}")
+    print(f"  {C.bold(f'T1DMAI model health: {path}')}")
     print(hr('═'))
     step = ckpt.get('step', '?')
     total = tc.get('total_steps')
@@ -1444,9 +1444,9 @@ def print_report(
     for note in opt_notes:
         print(C.yellow(f"  [opt] {note}"))
     if res['undertrained']:
-        print(C.red("  ⚠ checkpoint appears UNDERTRAINED (main matrices at init std) — capacity verdicts suppressed to KEEP"))
+        print(C.red("  ⚠ checkpoint appears UNDERTRAINED (main matrices at init std); capacity verdicts suppressed to KEEP"))
     elif isinstance(step, int) and total and step < 0.5 * total:
-        print(C.yellow(f"  ⚠ checkpoint is {step / total:.0%} through its schedule — verdicts describe this snapshot; "
+        print(C.yellow(f"  ⚠ checkpoint is {step / total:.0%} through its schedule: verdicts describe this snapshot; "
                        "late-schedule weight decay and LR decay move them"))
 
     section("LEGEND")
@@ -1564,13 +1564,13 @@ def print_report(
         print(f"  {'rollout ×near':14s} " + ' '.join(f'{_f(v, ".3f"):>8s}' for v in c['roll_density_rel']))
         print(f"  {'final   ×near':14s} " + ' '.join(f'{_f(v, ".3f"):>8s}' for v in c['final_density_rel']))
         print("  (attention mass per available key in the bucket, relative to the ≤1 h bucket)")
-        print("  context truncation ladder — keep only the last k hours of context, Δ pinball on the forecast-zone slots:")
+        print("  context truncation ladder: keep only the last k hours of context, Δ pinball on the forecast-zone slots:")
         for rung in c['ladder']:
             if rung['n']:
                 print(f"    {rung['hours']:>4d} h ({rung['patches']:>3d} patches)  Δ "
                       + c_ladder(f"{rung['delta_pct']:+7.2f}%", rung['delta_pct']) + f"   n={rung['n']}")
         ld = data['ladders']
-        print("  width ladders — keep only k of the width everywhere, Δ pinball vs the full model:")
+        print("  width ladders: keep only k of the width everywhere, Δ pinball vs the full model:")
         print(f"    D_MODEL (top-k PCs of the stream at every block): {_ladder_line(ld['d_model'], arch.d_model)}")
         print(f"    FFN_DIM (top-k units per layer):                  {_ladder_line(ld['ffn'], arch.ffn_dim)}")
         print(f"    BG_HEAD_HIDDEN (top-k units per layer):           {_ladder_line(ld['bg_head'], arch.bg_head_hidden)}")
@@ -1606,7 +1606,7 @@ def print_report(
     print(C.yellow(f"  SHRINK: {', '.join(shrink)}") if shrink else "  SHRINK: (none)")
     print(C.red(f"  GROW:   {', '.join(grow)}") if grow else "  GROW:   (none)")
     if not data:
-        print("  (weight-only audit — pass --data N for activation, attention-reach, block and ablation evidence)")
+        print("  (weight-only audit; pass --data N for activation, attention-reach, block and ablation evidence)")
     print(hr('═'))
 
 

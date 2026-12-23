@@ -362,7 +362,7 @@ def main() -> None:
         print(f"[verify] portable-CPU pte vs eager time_logits max|Δ| = {d_tl:.3e}")
         faithful = (d_hr < VERIFY_TOL) and (d_tl < VERIFY_TOL)
         print(f"[verify] exported-graph faithful (< {VERIFY_TOL:g}) = {faithful}")
-        print("[note] the pip ExecuTorch python runtime carries no VulkanBackend; the "
+        print("[note] the pip ExecuTorch python runtime has no VulkanBackend; the "
               "GPU-executed numerics delta is a DEVICE measurement (custom AAR), gated "
               "on-device against the fp32 XNNPACK authority (BackendInfo.agreementOk).")
 

@@ -219,7 +219,7 @@ def _assert_mask_is_this_window(patches: torch.Tensor, attn_mask: torch.Tensor,
     Paired windows share mask shape: a swapped mask raises nothing and reads withheld bg."""
     masked = patches[..., BG_MASKED_FEAT::N_INPUT_FEATURES][..., 0] > 0.5
     assert not bool((attn_mask & masked.unsqueeze(1) & ~masked.unsqueeze(2)).any()), (
-        f"{where}: a visible row attends a masked column — the attention mask is "
+        f"{where}: a visible row attends a masked column; the attention mask is "
         f"not the one this window's patches announce"
     )
 
@@ -246,7 +246,7 @@ def _median_to_mgdl(median_risk: torch.Tensor) -> torch.Tensor:
     B, P, S = median_risk.shape
     pred_bg = kovatchev_f_inv(median_risk.reshape(B, P * S))
     assert bool(((pred_bg >= BG_CLAMP_MIN - 1e-3) & (pred_bg <= BG_CLAMP_MAX + 1e-3)).all()), (
-        "pred_bg out of physical clamp band — f_inv must clamp to "
+        "pred_bg out of physical clamp band; f_inv must clamp to "
         f"[{BG_CLAMP_MIN}, {BG_CLAMP_MAX}]"
     )
     return pred_bg
@@ -636,7 +636,7 @@ def _render_validation_table(
         if direction == 'none' or prev_metrics is None:
             return ''
         if curr is None or prev is None:
-            return _colored('—', _ANSI_GRAY)
+            return _colored('-', _ANSI_GRAY)
         denom = max(abs(prev), abs(curr), _TREND_EPS)
         if abs(curr - prev) / denom < _TREND_REL_TOL:
             return _colored('•', _ANSI_GRAY)
@@ -647,11 +647,11 @@ def _render_validation_table(
             return _colored('↑', _ANSI_GREEN) if rose else _colored('↓', _ANSI_RED)
         if direction == 'band':
             if band_mid is None:
-                return _colored('—', _ANSI_GRAY)
+                return _colored('-', _ANSI_GRAY)
             improved = abs(curr - band_mid) < abs(prev - band_mid)
             sym = '↑' if rose else '↓'
             return _colored(sym, _ANSI_GREEN) if improved else _colored(sym, _ANSI_RED)
-        return _colored('—', _ANSI_GRAY)
+        return _colored('-', _ANSI_GRAY)
 
     sim_ref = sim_dose_reference.load_reference()
 
@@ -686,11 +686,11 @@ def _render_validation_table(
             return ''
         prev = _prev_val(prev_key, prev_scale) if prev_key else None
         if prev is None:
-            return _colored('—', _ANSI_GRAY)
+            return _colored('-', _ANSI_GRAY)
         return _colored(f"{_fmt(fmt, prev)}{unit}", _ANSI_GRAY)
 
     def _absent_cell() -> str:
-        return _colored('—', _ANSI_GRAY)
+        return _colored('-', _ANSI_GRAY)
 
     def _absent_row(metric: str, prev_key: str | None, prev_scale: float,
                     fmt: str, unit: str, target: str) -> None:
@@ -713,7 +713,7 @@ def _render_validation_table(
             pair_key = prev_key + LONG_SUFFIX
         v = val_metrics.get(pair_key) if LONG_VALIDATION and pair_key else None
         if not isinstance(v, (int, float)):
-            return _colored(' / —', _ANSI_GRAY)
+            return _colored(' / -', _ANSI_GRAY)
         return ' / ' + _colored(_fmt(fmt, float(v) * scale), _ANSI_CYAN)
 
     def info_row(metric: str, val: float | None, fmt: str = '{:+.4f}',
@@ -813,18 +813,18 @@ def _render_validation_table(
             return
         pad = warn_pad if warn_pad is not None else 0.5 * (hi - lo)
         color = _tier_band(cov, lo, hi, lo - pad, hi + pad)
-        w = f" @ w {width:.1f} mg/dL" if width is not None else " @ w —"
+        w = f" @ w {width:.1f} mg/dL" if width is not None else " @ w -"
         prev = _prev_val(prev_key, 100.0) if prev_key else None
         pair = ''
         if pair_keys is not None:
             c8 = val_metrics.get(pair_keys[0]) if LONG_VALIDATION else None
             w8 = val_metrics.get(pair_keys[1]) if LONG_VALIDATION else None
             if isinstance(c8, (int, float)):
-                w8s = f" @ w {w8:.1f} mg/dL" if isinstance(w8, (int, float)) else " @ w —"
+                w8s = f" @ w {w8:.1f} mg/dL" if isinstance(w8, (int, float)) else " @ w -"
                 pair = (' / ' + _colored(f"{c8 * 100.0:.2f}%", _ANSI_CYAN)
                         + _colored(w8s, _ANSI_GRAY))
             else:
-                pair = _colored(' / —', _ANSI_GRAY)
+                pair = _colored(' / -', _ANSI_GRAY)
         rows.append((label,
                      _colored(f"{cov:.2f}%", color) + _colored(w, _ANSI_GRAY) + pair,
                      prev_cell, _trend_cell(cov, prev, trend, 0.5 * (lo + hi)),
@@ -1036,11 +1036,11 @@ def _render_validation_table(
     # Klonoff 2024 kept whole (zones are contours, SHAPE is the reading); UNCOLOURED, no A+B row.
     _section('Clinical Error Grid Analysis (DTS)')
     _DTS_ROWS = (
-        ('a', 'pZA — no risk', 'pZA 90% ≈ MARD 10% (no threshold published)'),
-        ('b', 'zone B — mild risk', 'minimize'),
-        ('c', 'zone C — moderate risk', 'minimize'),
-        ('d', 'zone D — high risk', 'minimize'),
-        ('e', 'zone E — extreme risk', 'minimize'),
+        ('a', 'pZA, no risk', 'pZA 90% ≈ MARD 10% (no threshold published)'),
+        ('b', 'zone B, mild risk', 'minimize'),
+        ('c', 'zone C, moderate risk', 'minimize'),
+        ('d', 'zone D, high risk', 'minimize'),
+        ('e', 'zone E, extreme risk', 'minimize'),
     )
     for _zn, _label, _target in _DTS_ROWS:
         _zv = val_metrics.get(f'dts_{_zn}_pct')
@@ -1311,8 +1311,8 @@ def _render_validation_table(
 
     title_top = f"┌─{'─' * inner_w}─┐"
     title_lines = [
-        f"Validation @ step {step} — values {VALIDATION_SHORT_HOURS}h / "
-        f"{f'{PREDICTION_HORIZON_HOURS}h' if LONG_VALIDATION else '—'}",
+        f"Validation @ step {step}, values {VALIDATION_SHORT_HOURS}h / "
+        f"{f'{PREDICTION_HORIZON_HOURS}h' if LONG_VALIDATION else '-'}",
         "Conditioned (announced carbs+insulin)",
     ]
     title_inner = [
@@ -1379,7 +1379,7 @@ def _render_arm_table(val_metrics: dict[str, Any], suffix: str = '') -> str:
         cells = [gid]
         for (_name, _dec), (_h, fmt, scale) in zip(ARM_GROUP_COLUMNS, _ARM_TABLE_FORMATS):
             v = val_metrics.get(f'arm_{gid}_{_name}{suffix}')
-            cells.append(fmt.format(float(v) * scale) if isinstance(v, (int, float)) else '—')
+            cells.append(fmt.format(float(v) * scale) if isinstance(v, (int, float)) else '-')
         body.append(cells)
 
     widths = [max(len(header[i]), *(len(r[i]) for r in body)) for i in range(len(header))]
@@ -1417,7 +1417,7 @@ def _arm_rescue_lines(val_metrics: dict[str, Any]) -> "list[str]":
     def _cell(side: str, tag: str) -> str:
         share = val_metrics.get(f'arm_rescue_{side}_{tag}_share')
         n = int(float(val_metrics.get(f'arm_rescue_{side}_{tag}_n') or 0.0))
-        v = f'{float(share) * 100.0:.1f}%' if isinstance(share, (int, float)) else '—'
+        v = f'{float(share) * 100.0:.1f}%' if isinstance(share, (int, float)) else '-'
         return f'{tag} {v} (n={n})'
 
     lag = ARM_RESCUE_LAG_STEPS * DT_MINUTES
@@ -2875,7 +2875,7 @@ def _val_log_columns() -> "list[tuple[str, int]]":
     fc_d = reachable_d(FORECAST)
     assert len(eh) == len(fc_d), (
         f"the forecast protocol's per-patch horizons {eh} must be its d axis "
-        f"{fc_d} one-for-one — @30/@60/@90/@120 IS d = 1..{len(fc_d)}"
+        f"{fc_d} one-for-one: @30/@60/@90/@120 IS d = 1..{len(fc_d)}"
     )
     cols = [
         ('step', 0),
@@ -3208,7 +3208,7 @@ def train(
     def _handle_sigint(sig: int, frame: object) -> None:
         nonlocal _interrupted
         if not _interrupted:
-            print("\n  [Interrupted] Ctrl+C received — will save after this step completes.")
+            print("\n  [Interrupted] Ctrl+C received; will save after this step completes.")
             _interrupted = True
         else:
             signal.signal(signal.SIGINT, _prev_sigint)
@@ -3269,7 +3269,7 @@ def train(
                 # Restored weights != moments' basis; clear state, else stale moments re-diverge.
                 muon_opt.state.clear()
                 adam_opt.state.clear()
-                print(f"  [RECOVERY] {consecutive_nan} consecutive {reason} — restored model from EMA shadow weights (optimizer state cleared)")
+                print(f"  [RECOVERY] {consecutive_nan} consecutive {reason}; restored model from EMA shadow weights (optimizer state cleared)")
                 consecutive_nan = 0
                 return True
             return False
@@ -3278,7 +3278,7 @@ def train(
             """Skip the update on a non-finite step; halve the optimizer moments."""
             nonlocal consecutive_nan, loss_ema
             consecutive_nan += 1
-            print(f"  [WARNING] {reason} at step {step} (consecutive: {consecutive_nan}) — skipping backward+optimizer step")
+            print(f"  [WARNING] {reason} at step {step} (consecutive: {consecutive_nan}); skipping backward+optimizer step")
             _maybe_restore_from_ema(reason)
             muon_opt.zero_grad(set_to_none=True)
             adam_opt.zero_grad(set_to_none=True)
@@ -3835,7 +3835,7 @@ if __name__ == '__main__':
     key_w = max(len(k) for k, _, _ in rows)
     val_w = max(len(v) for _, v, _ in rows)
     body = [f"  {k:<{key_w}}  {v:<{val_w}}  [{s}]" for k, v, s in rows]
-    header = "  T1DMAI — Resolved training configuration"
+    header = "  T1DMAI: Resolved training configuration"
     cfg_line = "  Config: config.py"
     width = max(len(line) for line in (*body, header, cfg_line))
     print("=" * width)

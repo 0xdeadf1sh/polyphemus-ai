@@ -3,7 +3,7 @@
 `compare.py` at the repository root reads the trained-model tree under
 `models/`, one directory per capacity, and writes one comparison under
 `comparison/`. A single trained-checkpoint root keeps the GUI and this script
-agreed on which checkpoint `medium` names.
+agreed on which checkpoint `medium` refers to.
 
 ## Layout
 
@@ -73,11 +73,11 @@ version are null in `models.json`.
 `metrics/core/suite.py` scores each horizon on two bases, which are not
 interchangeable:
 
-- **median line** — the point forecast `f_inv(median)`. Published point-forecast
+- The **median line** is the point forecast `f_inv(median)`. Published point-forecast
   numbers use this basis; `compare.py` reports it as headline accuracy for RMSE,
   MAE, MARD, Clarke zones and skill.
-- **band-scored** — computed on `clip(true, q_lo, q_hi)`, which charges zero
-  error wherever the truth lies inside the 50% band. A band-geometry diagnostic,
+- The **band-scored** basis is computed on `clip(true, q_lo, q_hi)`, which charges zero
+  error wherever the truth lies inside the 50% band. It is a band-geometry diagnostic,
   not comparable to a point forecast.
 
 Two families have no median-line form and are band-scored: CG-EGA, which scores

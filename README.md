@@ -152,7 +152,7 @@ Evaluation follows the recommendations of Jacobs et al., IEEE Reviews in Biomedi
 | Timestral 5M, 28M, 123M and 209M | Foundation | Zero-shot and fine-tuned. Past insulin and carbs; on my data also the future ones [27]. |
 | T1DMAI D16 DILATE and D16 MSE | T1DMAI | 31k parameters. Glucose, carbs and insulin. |
 
-Numbers in brackets point to [References](#13-references). Everything except the baselines and
+Numbers in brackets refer to [References](#13-references). Everything except the baselines and
 the foundation models was trained from scratch on each dataset's training split. T1DMAI comes in two versions: **sim only** is trained on the simulator alone, and
 **sim + LoRA** adds a frozen-base rank 1 adapter [23] (3771 parameters) trained on the real training
 split.

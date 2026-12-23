@@ -297,7 +297,7 @@ def fig_rollout(res: dict) -> str:
         F.ygrid(ax)
         F.legend(ax, loc='upper left')
     axes[0][0].set_ylabel('attention mass')
-    fig.suptitle('The composition puts mass on the query by construction — '
+    fig.suptitle('The composition puts mass on the query by construction: '
                  f'{floor:.4g} of it at this depth', y=0.98)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     return F.save(fig, 'attention_rollout.png')
@@ -532,7 +532,7 @@ def fig_case(a, cgm: np.ndarray, span: tuple[int, int], n_ctx: int, proto: str,
     series.add(mass, span[0], span, withheld, a.channel_share.astype(np.float64))
     _case_stats(fig.add_subplot(gs[7, 2]), mass, series.summary(names), res, proto)
 
-    fig.suptitle(f'{proto} — patient {patient}, span at '
+    fig.suptitle(f'{proto}: patient {patient}, span at '
                  f'{(span[0] - n_ctx) * 0.5:+.1f} h, {span[1]} patches   ·   '
                  f'attention is the final layer, uncomposed', y=0.975)
     return F.save(fig, name)

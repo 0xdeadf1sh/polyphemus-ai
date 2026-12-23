@@ -32,7 +32,7 @@ COHORTS = ('sim',)
 HORIZONS = ('30', '60', '120')
 SWEEP_HORIZONS = ('30', '60', '120', '180', '240', '300', '360', '420', '480')
 
-VARIANT_LABEL = {'sim': 'sim — trained on polyphemus-sim'}
+VARIANT_LABEL = {'sim': 'sim: trained on polyphemus-sim'}
 VARIANT_SHORT = {'sim': 'sim'}
 SIZE_LABEL = {s: s for s in SIZES}
 
@@ -407,7 +407,7 @@ def fig_accuracy(M: dict, key: str, unit: str, title: str, fname: str) -> None:
             if j == 0:
                 ax.set_ylabel(f'{h} min\n{unit}')
     variant_legend(fig)
-    suptitle(fig, title, 'Median-line basis — the genuine point forecast f_inv(median). '
+    suptitle(fig, title, 'Median-line basis: the point forecast f_inv(median). '
                          'One row per forecast horizon.')
     save(fig, fname)
 
@@ -610,7 +610,7 @@ def fig_cgega(M: dict) -> None:
                                 (fs.SERIES[1], 'erroneous'))]
     _fig_legend(fig, handles, 3)
     suptitle(fig, 'CG-EGA by glycaemic region',
-             'Band-scored basis — CG-EGA scores clip(true, q_lo, q_hi) and has no median-line '
+             'Band-scored basis: CG-EGA scores clip(true, q_lo, q_hi) and has no median-line '
              'counterpart. Read as a band diagnostic, not as a point-forecast result.')
     save(fig, 'fig10_cgega.png')
 
@@ -676,7 +676,7 @@ def fig_threshold_sweep(M: dict) -> None:
                 ax.set_xlabel('recall')
     size_legend(fig)
     suptitle(fig, 'Hypoglycaemia precision-recall traced by the alarm offset sweep, 60 min',
-             'Each curve walks the alarm threshold offset; capacity rides the ordinal ladder.')
+             'Each curve walks the alarm threshold offset; capacity follows the ordinal ladder.')
     save(fig, 'fig13_threshold_sweep.png')
 
 
@@ -852,10 +852,10 @@ def fig_whatif_dose(M: dict) -> None:
 
 def fig_whatif_quality(M: dict) -> None:
     rows_spec = [
-        ('carb', 'carb — correct sign fraction', True),
-        ('insulin', 'insulin — correct sign fraction', True),
-        ('carb', 'carb — terminal monotonicity', False),
-        ('insulin', 'insulin — terminal monotonicity', False),
+        ('carb', 'carb: correct sign fraction', True),
+        ('insulin', 'insulin: correct sign fraction', True),
+        ('carb', 'carb: terminal monotonicity', False),
+        ('insulin', 'insulin: terminal monotonicity', False),
     ]
     fig, axes = grid(len(rows_spec), len(COHORTS), w=3.5, h=2.4)
     for i, (chan, ylab, from_curve) in enumerate(rows_spec):
@@ -1189,7 +1189,7 @@ def build_index() -> dict:
             'alarm_band_edge': 'Excursion detection keys off the tau-lower and tau-upper alarm '
                                'band edges; it has no median-line counterpart.',
             'band_geometry': 'Properties of the 50% quantile band itself.',
-            'persistence': 'Last-value baseline, carried for skill.',
+            'persistence': 'Last-value baseline, kept for skill.',
         },
         'files': {
             # index.json names itself; it is written last, so WRITTEN does not yet hold it.
@@ -1250,7 +1250,7 @@ def main() -> None:
     if _empty_future_probed(M):
         fig_empty_future(M)
     else:
-        print('  skipped fig23_empty_future — no run probed the empty-future arm '
+        print('  skipped fig23_empty_future: no run probed the empty-future arm '
               '(a simulator segment carries no raw events to strip)')
     fig_ranking(rankings)
 

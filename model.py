@@ -257,7 +257,7 @@ class T1DMAI(nn.Module):
         )
         # Physical floor: a z-space or risk-space batch fails it at its minimum.
         assert bool((anchor_bg >= BG_CLAMP_MIN - 1e-3).all()), (
-            "anchor_bg below BG_CLAMP_MIN — non-mg/dL value routed into the anchor"
+            "anchor_bg below BG_CLAMP_MIN: non-mg/dL value routed into the anchor"
         )
 
         x = self.patch_embed(patches)

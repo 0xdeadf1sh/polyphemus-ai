@@ -419,8 +419,8 @@ def render(key: str, descs: dict, tracks, scores: dict, figs: list[str], anchore
              'Dose settings: the given-doses model fed insulin and carbs, insulin only, carbs '
              'only or no doses (the others zeroed at its input, before and after the origin), '
              'and the causal model, which sees doses before the origin only.')
-    reach = ('Every origin carries a model forecast.' if anchored == 100.0 else
-             f'{anchored:.1f}% of origins carry a model forecast; the rest carry the last reading.')
+    reach = ('Every origin has a model forecast.' if anchored == 100.0 else
+             f'{anchored:.1f}% of origins have a model forecast; the rest use the last reading.')
     per_h = []
     for h in HORIZON_MINUTES:
         body = tables(scores, tracks, h)

@@ -58,22 +58,22 @@ def _assert_mask_announced(patches: torch.Tensor) -> torch.Tensor:
     bits = patches[..., BG_MASKED_FEAT::N_INPUT_FEATURES]
     assert bits.shape[-1] == PATCH_SIZE, (
         f"feat {BG_MASKED_FEAT} spans {bits.shape[-1]} columns, expected "
-        f"PATCH_SIZE={PATCH_SIZE} — the row layout is not step-major"
+        f"PATCH_SIZE={PATCH_SIZE}; the row layout is not step-major"
     )
     assert bool(((bits == 0.0) | (bits == 1.0)).all()), (
         f"bg_masked is a BIT: feat {BG_MASKED_FEAT} must hold only 0.0 or 1.0"
     )
     assert bool((bits == bits[..., :1]).all()), (
-        f"the bg_masked bit is per PATCH — all {PATCH_SIZE} columns of feat "
+        f"the bg_masked bit is per PATCH: all {PATCH_SIZE} columns of feat "
         f"{BG_MASKED_FEAT} must agree"
     )
     masked = bits[..., 0] > 0.5
     assert bool(masked[:, -MASKED_PATCHES:].all()), (
-        f"feat {BG_MASKED_FEAT} leaves a horizon or lookahead patch unflagged — it would be "
+        f"feat {BG_MASKED_FEAT} leaves a horizon or lookahead patch unflagged; it would be "
         f"announced as an observed reading"
     )
     assert not bool(masked[:, -MASKED_PATCHES - 1].any()), (
-        "the last context patch is flagged bg_masked — the anchor is read off it"
+        "the last context patch is flagged bg_masked; the anchor is read off it"
     )
     return masked
 

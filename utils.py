@@ -73,7 +73,7 @@ def kovatchev_f(g: torch.Tensor) -> torch.Tensor:
     from polyphemus_sim.simulator import BG_CLAMP_MIN, BG_CLAMP_MAX
     assert (g >= BG_CLAMP_MIN - 1e-3).all(), (
         "kovatchev_f received a value below the physical BG floor "
-        f"({BG_CLAMP_MIN} mg/dL) — likely a z-space value leaked into risk space: "
+        f"({BG_CLAMP_MIN} mg/dL); likely a z-space value leaked into risk space: "
         f"min={float(g.min()):.4f}"
     )
     if (g > BG_CLAMP_MAX + 1e-3).any():

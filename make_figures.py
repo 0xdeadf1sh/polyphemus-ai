@@ -100,7 +100,7 @@ def _annotate_best(ax, x, y, label_fmt: str, higher_is_better: bool = False, col
 
 
 def _suptitle(fig, title: str) -> None:
-    fig.suptitle(f"{title}  —  {_ARCH_LABEL}", fontsize=12.5, y=1.005)
+    fig.suptitle(f"{title}  |  {_ARCH_LABEL}", fontsize=12.5, y=1.005)
 
 
 def fig_loss(train, val, outdir: Path) -> None:

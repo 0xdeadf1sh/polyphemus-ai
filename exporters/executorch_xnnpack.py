@@ -333,7 +333,7 @@ def main() -> None:
                          "a shorter memory; its descriptor reports the context it accepts.")
     ap.add_argument("--golden", default=None,
                     help="write the Rust time-probe decode golden to this path "
-                         "(default: skip — the golden is per-ARCHITECTURE, not per-model, "
+                         "(default: skip; the golden is per-ARCHITECTURE, not per-model, "
                          "so exporting several checkpoints must not keep rewriting it)")
     args = ap.parse_args()
 

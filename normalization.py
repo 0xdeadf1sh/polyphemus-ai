@@ -249,7 +249,7 @@ def load_normalization_stats(path: str = NORM_STATS_FILE) -> dict[str, dict[str,
             raise ValueError(
                 f"{path}: channel {name!r} has std={std!r}. normalize divides by "
                 f"std + 1e-8, so this scales the channel by ~1e8. "
-                f"A zero std means the fitter recorded no observations for it — "
+                f"A zero std means the fitter recorded no observations for it, "
                 f"most often a zip() truncated between the raw-channel arrays and "
                 f"CHANNEL_NAMES."
             )

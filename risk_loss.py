@@ -112,7 +112,7 @@ def _to_patch_major(x: torch.Tensor) -> torch.Tensor:
             + torch.arange(s, device=x.device).view(1, s)
         ).reshape(p * s)
         assert torch.equal(probe, torch.sort(probe).values), (
-            "patch-major flatten is not time-monotone — P/S order is wrong"
+            "patch-major flatten is not time-monotone: P/S order is wrong"
         )
         _PATCH_MAJOR_PROBE_VERIFIED.add(probe_key)
     return flat

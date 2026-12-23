@@ -1,4 +1,4 @@
-# polyphemus-ai — usage
+# polyphemus-ai usage
 
 An encoder-only transformer that forecasts blood glucose for Type 1 Diabetes
 from what a phone can observe: CGM, the carbohydrate the patient guessed, and
@@ -53,25 +53,25 @@ Exports to ExecuTorch or LiteRT and runs on-device in
   <img alt="Architecture diagram" src="../screenshots/architecture.png">
 </picture>
 
-- **Tokens**: six 5-minute samples per 30-minute token; pre-norm transformer
+- A 30-minute **token** is six 5-minute samples; the trunk is a pre-norm transformer
   with rotary position embeddings and QK-normalisation.
-- **Mask**: horizon tokens and context tokens with no measured glucose are
-  masked. Visible tokens cannot read masked ones, so no prediction feeds the
+- The **mask** covers horizon tokens and context tokens with no measured
+  glucose. Visible tokens cannot read masked ones, so no prediction feeds the
   evidence; masked tokens read every real token. The mask is a per-sample
   boolean built from each masked patch's bit.
-- **Glucose head**: per 5-minute step over the horizon (the last four tokens).
+- The **glucose head** runs per 5-minute step over the horizon (the last four tokens).
   Each step's input is a learned weighted sum of five nodes (last context token
   plus four horizon tokens), initialised as a uniform cubic B-spline at the
   step's position. One shared MLP maps it to a median offset from the anchor and
   six spreads. At initialisation the forecast is flat persistence.
-- **Quantiles**: spreads pass a softplus and a floor, then accumulate, so the
+- The **quantile** spreads pass a softplus and a floor, then accumulate, so the
   seven levels are strictly ordered. The band widens with the square root of
   distance from the origin.
-- **Anchor**: the last observed glucose, final step of the last context patch.
-- **Time-of-day probe**: classifies each horizon patch into twelve two-hour
+- The **anchor** is the last observed glucose, the final step of the last context patch.
+- The **time-of-day probe** classifies each horizon patch into twelve two-hour
   bins with no clock input. It does not touch the forecast; its gradient makes
   the shared trunk encode circadian phase.
-- **Patient-agnostic**: no per-patient vector; identity comes from the
+- The model is **patient-agnostic**, with no per-patient vector; identity comes from the
   24–168 hour context.
 
 Every dimension is in `config.py`; `resize_model.py` rewrites it.
@@ -172,14 +172,14 @@ row's boundary, where the counterfactual tail begins; context is re-rolled per
 sample between 84 and 168 hours. Rows start at a random hour, so one model
 covers day and night.
 
-- **Blind policy** (`config.BLIND` or `--blind` on `train.py`/`finetune.py`):
+- Under the **blind policy** (`config.BLIND` or `--blind` on `train.py`/`finetune.py`),
   horizon patches also withhold carbohydrate and insulin at their no-dose value;
   context gaps keep logged doses. Validation matches and skips the
   counterfactual probe. Stored as `masked_channel_policy`; resume or fine-tune
   across policies is refused.
-- **Curves-only tools**: `calibrate_conformal.py`, `metrics/`, `gui.py`,
+- The **curves-only tools** `calibrate_conformal.py`, `metrics/`, `gui.py`,
   `make_readme_figures.py` and the `inference.py` demo exit under `events`,
-  naming `POLYPHEMUS_INPUT_LAYOUT`. They refuse a checkpoint of the other layout
+  with a message that mentions `POLYPHEMUS_INPUT_LAYOUT`. They refuse a checkpoint of the other layout
   or another `max_context_patches`; those that announce horizon doses refuse a
   blind checkpoint. `model_health.py` restarts under the checkpoint's layout.
 
@@ -195,17 +195,17 @@ Loss, all in risk space:
 Pinball and the DILATE/MSE slot are fused by Kendall-Gal homoscedastic
 uncertainty weights (two learned log-variance scalars).
 
-- **Optimisers**: Muon for `ndim ≥ 2` (patch embedding included); AdamW for
+- The **optimisers** are Muon for `ndim ≥ 2` (patch embedding included) and AdamW for
   1-D parameters and the two loss scalars. Muon decay is schedule-corrected
   (AdamC), removing the end-of-schedule gradient-norm rise; equal to plain
   decoupled decay at peak LR.
-- **Weight EMA** for validation, since threshold metrics such as hypo recall
+- The **weight EMA** is used for validation, since threshold metrics such as hypo recall
   react to parameter jitter; training uses live weights.
-- **Raw signals**: no smoothing; the same post-noise glucose is input, target
+- The **signals are raw**, with no smoothing; the same post-noise glucose is input, target
   and anchor.
-- **Precision**: fp32, no autocast or gradient checkpointing. CUDA leaves TF32
+- The **precision** is fp32, with no autocast or gradient checkpointing. CUDA leaves TF32
   matmul on unless `DETERMINISTIC = True`. DILATE's DP runs in fp64.
-- **Disjoint partitions**: train, validation and conformal calibration use
+- The **partitions are disjoint**. Train, validation and conformal calibration use
   non-overlapping pool slabs (cache) or disjoint seed bands (on the fly), so a
   held-out seed cannot reproject onto a training row.
 
@@ -223,7 +223,7 @@ alarm curve, and nocturnal duplicates.
 
 From a cache, figures are also split by tail arm and boundary dose size, with
 the truth's roughness beside the model's. A paired reading gives, over rows
-whose `none` arm drops below 70 mg/dL, the share whose `carbs` arm does not —
+whose `none` arm drops below 70 mg/dL, the share whose `carbs` arm does not, measured
 off the truth and off the model's two medians. Windows with no cache row carry
 arm `-1` and join no group.
 
@@ -231,7 +231,7 @@ arm `-1` and join no group.
 # simulate on the fly
 python train.py --master-seed 42 --total-steps 100000 --batch-size 512
 
-# or from a pre-generated pool — see Simulator cache
+# or from a pre-generated pool (see Simulator cache)
 python train.py --cache-path simulator_cache --total-steps 100000
 
 # two runs side by side, each with its own checkpoints/ and logs/
@@ -250,16 +250,16 @@ other.
 ## Inference modes
 
 All through `inference.py`; [docs/INFERENCE.md](INFERENCE.md) maps the contract
-and points at the suite-wide specification in
+and links to the suite-wide specification in
 [polyphemus-common](https://github.com/0xdeadf1sh/polyphemus-common), which
 non-PyTorch runtimes implement.
 
-- **Single pass**: 24–168 h of context in, two hours of seven quantiles per
-  5-minute step out. Upcoming doses may be announced. Withheld context patches
+- A **single pass** takes 24–168 h of context and returns two hours of seven quantiles per
+  5-minute step. Upcoming doses may be announced. Withheld context patches
   are CGM gaps; the last context patch must be measured.
-- **What-if**: the same forward with a different horizon plan ("40 g at six").
+- **What-if** is the same forward with a different horizon plan ("40 g at six").
   A no-dose baseline is another call.
-- **Rolling**: beyond one window, the median is fed back and the model reruns.
+- **Rolling** goes beyond one window: the median is fed back and the model reruns.
   Each level carries its accumulated offset across the seam and adds the next
   spread in quadrature, so uncertainty grows monotonically.
 
@@ -284,12 +284,12 @@ tabulates cost and accuracy across a populated `models/` tree.
 bash metrics/rebuild_all.sh
 ```
 
-Every record names one of two bases:
+Every record states one of two bases:
 
-- **Median line**: the point forecast; used for all comparison with published
+- The **median line** is the point forecast, used for all comparison with published
   work.
-- **Band**: scores `clip(true, q₂₅, q₇₅)`, zero inside the band; band geometry,
-  not point accuracy.
+- The **band** basis scores `clip(true, q₂₅, q₇₅)`, zero inside the band; it measures
+  band geometry, not point accuracy.
 
 `metrics/scoring.py` scores the fan in mg/dL: CRPS, Winkler score, coverage
 with sharpness, joint whole-horizon coverage (vs per-step marginal), and an
@@ -365,7 +365,7 @@ python train.py --inputs events --cache-path simulator_cache --total-steps 10000
 - `--events` appends event channels and fits `normalization_stats_events.json`
   beside `normalization_stats.json`; the event layout therefore needs
   `--cache-path`.
-- **Row**: 2016 context steps (7 days) after a 48 h warm-up and a random offset
+- A **row** is 2016 context steps (7 days) after a 48 h warm-up and a random offset
   placing the boundary on a uniform hour, then four paired 24-step
   behaviour-off tails: none, bolus, carbs, both. A sample takes one arm, so its
   horizon doses and truth match. Other geometries are rejected at load.
@@ -374,15 +374,15 @@ python train.py --inputs events --cache-path simulator_cache --total-steps 10000
   (`SPEC/cache.md` §5).
 - Each pool has a `DATASET.md` and a `normalization_stats.json` fitted over
   context and all four tails.
-- **Storage**: chunked blosc2 per channel, byte-shuffle + zstd (shuffle
+- The **storage** is chunked blosc2 per channel, byte-shuffle + zstd (shuffle
   separates mantissa from exponent bytes). On a million-row balanced pool:
   1.3–1.7× on dense channels, 27–539× on near-constant ones (hour-of-day 309×,
   day index 539×), about 2.4× overall.
-- **Sampling**: 4 arms × 169 context widths = 676 windows per row. At 10⁶ rows,
+- **Sampling** gives 4 arms × 169 context widths = 676 windows per row. At 10⁶ rows,
   100,000 steps at batch 512 draw each row about 64 times over about 61 windows;
   about 4.5% of draws repeat a (row, window) pair, each with its own mask.
-- **Load checks**: `meta.json` format, channels, tail geometry and arm order,
-  warmup, `dt`, uniform-sample probability, and each channel's shape must match
+- The **load checks** require the `meta.json` format, channels, tail geometry and arm order,
+  warmup, `dt`, uniform-sample probability, and each channel's shape to match
   the runtime config. `params` (generation settings such as hypo oversampling)
   is not checked.
 
@@ -638,11 +638,11 @@ python -m pytest tests/ -v
 
 ## Documentation
 
-- [ARCHITECTURE.md](../ARCHITECTURE.md) — full model, loss and training
+- [ARCHITECTURE.md](../ARCHITECTURE.md): full model, loss and training
   specification.
-- [docs/INFERENCE.md](INFERENCE.md) — where each inference concern lives here;
-  points at the suite-wide specification.
-- [docs/COMPARISON.md](COMPARISON.md) — per-capacity checkpoint layout and
+- [docs/INFERENCE.md](INFERENCE.md): where each inference concern is implemented here;
+  links to the suite-wide specification.
+- [docs/COMPARISON.md](COMPARISON.md): per-capacity checkpoint layout and
   cross-model comparison.
 
 `metrics/rebuild_all.sh` writes its report beside its generated JSON and
@@ -657,22 +657,22 @@ figures; not checked in. The figures in this README come from
 
 - Kovatchev, B. P., Cox, D. J., Gonder-Frederick, L. A., and Clarke, W.
   *Symmetrization of the blood glucose measurement scale and its applications.*
-  Diabetes Care 20(11), 1655–1658 (1997). doi:10.2337/diacare.20.11.1655 — the
-  risk transform.
+  Diabetes Care 20(11), 1655–1658 (1997). doi:10.2337/diacare.20.11.1655 (the
+  risk transform).
 - Kovatchev, B. P., Gonder-Frederick, L. A., Cox, D. J., and Clarke, W. L.
   *Evaluating the accuracy of continuous glucose-monitoring sensors:
   continuous glucose-error grid analysis illustrated by TheraSense Freestyle
   Navigator data.* Diabetes Care 27(8), 1922–1928 (2004).
-  doi:10.2337/diacare.27.8.1922 — CG-EGA, adapted to prediction after
-  [dotXem/CG-EGA](https://github.com/dotXem/CG-EGA).
+  doi:10.2337/diacare.27.8.1922 (CG-EGA, adapted to prediction after
+  [dotXem/CG-EGA](https://github.com/dotXem/CG-EGA)).
 - Clarke, W. L., Cox, D., Gonder-Frederick, L. A., Carter, W., and Pohl, S. L.
   *Evaluating clinical accuracy of systems for self-monitoring of blood
-  glucose.* Diabetes Care 10(5), 622–628 (1987). doi:10.2337/diacare.10.5.622 —
-  Clarke Error Grid.
+  glucose.* Diabetes Care 10(5), 622–628 (1987). doi:10.2337/diacare.10.5.622
+  (Clarke Error Grid).
 - Klonoff, D. C., Freckmann, G., Pleus, S., Kovatchev, B. P., Kerr, D., et al.
   *The Diabetes Technology Society Error Grid and Trend Accuracy Matrix for
   Glucose Monitors.* Journal of Diabetes Science and Technology 18(6),
-  1346–1361 (2024). doi:10.1177/19322968241275701 — DTS Error Grid (public
+  1346–1361 (2024). doi:10.1177/19322968241275701. DTS Error Grid (public
   domain): five risk-function contours fitted to the Surveillance Error Grid.
   Defined for simultaneous monitor and reference; scoring a forecast against
   truth at its horizon is the same substitution made for Clarke, and not one the
@@ -680,67 +680,67 @@ figures; not checked in. The figures in this README come from
 - Sivananthan, S., Naumova, V., Dalla Man, C., Facchinetti, A., Renard, E.,
   Cobelli, C., and Pereverzyev, S. V. *Assessment of blood glucose predictors:
   the prediction-error grid analysis.* Diabetes Technology & Therapeutics 13(8),
-  787–796 (2011). doi:10.1089/dia.2011.0033 — PRED-EGA, for predictors. Not
+  787–796 (2011). doi:10.1089/dia.2011.0033. PRED-EGA, for predictors. Not
   implemented.
 
 **Objective**
 
 - Le Guen, V., and Thome, N. *Shape and Time Distortion Loss for Training Deep
-  Time Series Forecasting Models.* NeurIPS 2019. arXiv:1909.09020 — DILATE.
+  Time Series Forecasting Models.* NeurIPS 2019. arXiv:1909.09020 (DILATE).
 - Cuturi, M., and Blondel, M. *Soft-DTW: a Differentiable Loss Function for
   Time-Series.* ICML 2017. arXiv:1703.01541.
 - Blondel, M., Mensch, A., and Vert, J.-P. *Differentiable Divergences Between
-  Time Series.* AISTATS 2021. arXiv:2010.08354 — soft-DTW divergence, zero at a
-  perfect match.
+  Time Series.* AISTATS 2021. arXiv:2010.08354 (soft-DTW divergence, zero at a
+  perfect match).
 - Kendall, A., Gal, Y., and Cipolla, R. *Multi-Task Learning Using Uncertainty
   to Weigh Losses for Scene Geometry and Semantics.* CVPR 2018.
-  arXiv:1705.07115 — learned loss weighting.
+  arXiv:1705.07115 (learned loss weighting).
 - Koenker, R., and Bassett, G. *Regression Quantiles.* Econometrica 46(1),
-  33–50 (1978). doi:10.2307/1913643 — pinball loss.
+  33–50 (1978). doi:10.2307/1913643 (pinball loss).
 
 **Architecture and optimisation**
 
 - Nie, Y., Nguyen, N. H., Sinthong, P., and Kalagnanam, J. *A Time Series is
   Worth 64 Words: Long-term Forecasting with Transformers.* ICLR 2023.
-  arXiv:2211.14730 — patch tokens.
+  arXiv:2211.14730 (patch tokens).
 - Su, J., Lu, Y., Pan, S., Murtadha, A., Wen, B., and Liu, Y. *RoFormer:
   Enhanced Transformer with Rotary Position Embedding.* Neurocomputing 568
-  (2024). arXiv:2104.09864 — RoPE.
-- Shazeer, N. *GLU Variants Improve Transformer.* arXiv:2002.05202 (2020) —
+  (2024). arXiv:2104.09864 (RoPE).
+- Shazeer, N. *GLU Variants Improve Transformer.* arXiv:2002.05202 (2020).
   SwiGLU.
 - Zhang, B., and Sennrich, R. *Root Mean Square Layer Normalization.* NeurIPS
-  2019. arXiv:1910.07467 — RMSNorm.
+  2019. arXiv:1910.07467 (RMSNorm).
 - Dehghani, M., Djolonga, J., Mustafa, B., et al. *Scaling Vision Transformers
-  to 22 Billion Parameters.* ICML 2023. arXiv:2302.05442 — QK-normalisation.
+  to 22 Billion Parameters.* ICML 2023. arXiv:2302.05442 (QK-normalisation).
 - Jordan, K., Jin, Y., Boza, V., You, J., Cesista, F., Newhouse, L., and
   Bernstein, J. *Muon: An optimizer for hidden layers in neural networks.*
   (2024). <https://kellerjordan.github.io/posts/muon/>
 - Defazio, A. *Why Gradients Rapidly Increase Near the End of Training.*
-  arXiv:2506.02285 (2025) — AdamC.
+  arXiv:2506.02285 (2025). AdamC.
 - Loshchilov, I., and Hutter, F. *Decoupled Weight Decay Regularization.* ICLR
-  2019. arXiv:1711.05101 — AdamW.
+  2019. arXiv:1711.05101 (AdamW).
 - Abnar, S., and Zuidema, W. *Quantifying Attention Flow in Transformers.* ACL
-  2020. arXiv:2005.00928 — attention rollout (GUI strip).
+  2020. arXiv:2005.00928. Attention rollout (GUI strip).
 
 **Calibration**
 
 - Vovk, V., Gammerman, A., and Shafer, G. *Algorithmic Learning in a Random
-  World.* Springer (2005) — conformal prediction.
+  World.* Springer (2005). Conformal prediction.
 - Romano, Y., Patterson, E., and Candès, E. J. *Conformalized Quantile
-  Regression.* NeurIPS 2019. arXiv:1905.03222 — the split-conformal band
-  recalibration used here.
+  Regression.* NeurIPS 2019. arXiv:1905.03222 (the split-conformal band
+  recalibration used here).
 
 
 ## Related projects
 
-- **[polyphemus-sim](https://github.com/0xdeadf1sh/polyphemus-sim)** — the
+- **[polyphemus-sim](https://github.com/0xdeadf1sh/polyphemus-sim)** is the
   simulator behind the pretraining corpus.
-- **[polyphemus-android](https://github.com/0xdeadf1sh/polyphemus-android)** — runs
+- **[polyphemus-android](https://github.com/0xdeadf1sh/polyphemus-android)** runs
   the exported artifact on-device against a live CGM feed.
-- **[polyphemus-common](https://github.com/0xdeadf1sh/polyphemus-common)** — the
+- **[polyphemus-common](https://github.com/0xdeadf1sh/polyphemus-common)** is the
   shared specification the three projects are built against.
 
 
 ## License
 
-Copyright 2026 0xdeadf1sh. MIT License — see [LICENSE](../LICENSE).
+Copyright 2026 0xdeadf1sh. MIT License; see [LICENSE](../LICENSE).

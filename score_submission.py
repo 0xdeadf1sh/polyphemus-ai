@@ -99,7 +99,7 @@ def horizon_metrics(pred: np.ndarray, truth: np.ndarray) -> dict:
 
 
 def _cell(v: float | None, width: int) -> str:
-    return f"{'—':>{width}}" if v is None else f"{v:>{width}.2f}"
+    return f"{'-':>{width}}" if v is None else f"{v:>{width}.2f}"
 
 
 def score_table(pred_table, truth_path: str, by_source: bool = False) -> dict:

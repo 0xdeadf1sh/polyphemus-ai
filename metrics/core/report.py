@@ -71,7 +71,7 @@ def load_model(device, path: str = CKPT):
 
 
 def _fmt(x, nd=1):
-    return f"{x:.{nd}f}" if isinstance(x, (int, float)) else "—"
+    return f"{x:.{nd}f}" if isinstance(x, (int, float)) else "-"
 
 
 def _has_bands(res: dict) -> bool:
@@ -98,7 +98,7 @@ def _suite_table(res: dict) -> str:
             f"{_fmt(yp['recall'],2)} | {_fmt(yp['precision'],2)} |")
         if band:
             cov = d.get('band_cov50')
-            row += (f" {_fmt(100 * cov, 1) if isinstance(cov, (int, float)) else '—'} | "
+            row += (f" {_fmt(100 * cov, 1) if isinstance(cov, (int, float)) else '-'} | "
                     f"{_fmt(d.get('band_width'), 1)} |")
         rows.append(row)
     note = "  ".join(
@@ -139,7 +139,7 @@ def _night_onset_section(res: dict) -> str:
         return ""
 
     def cell(side_d, k):
-        return _fmt(side_d.get(k), 2) if side_d else "—"
+        return _fmt(side_d.get(k), 2) if side_d else "-"
 
     caption = (
         f"Night-onset nocturnal-excursion prediction over {no['n_nights']} nights. At each "
@@ -156,9 +156,9 @@ def _night_onset_section(res: dict) -> str:
     hy, yp = no.get('hypo', {}), no.get('hyper', {})
     rows.append(
         f"| {cell(hy,'recall')} | {cell(hy,'precision')} | "
-        f"{hy.get('n_true','—')}/{hy.get('n_pred','—')} | "
+        f"{hy.get('n_true','-')}/{hy.get('n_pred','-')} | "
         f"{cell(yp,'recall')} | {cell(yp,'precision')} | "
-        f"{yp.get('n_true','—')}/{yp.get('n_pred','—')} |")
+        f"{yp.get('n_true','-')}/{yp.get('n_pred','-')} |")
     return f"{caption}\n\n" + "\n".join(rows)
 
 
@@ -216,14 +216,14 @@ _VT_EXC_TARGET = {
 }
 
 _VT_CAPTION = (
-    "SOTA-target validation table — the markdown counterpart of the training-time "
+    "SOTA-target validation table: the markdown counterpart of the training-time "
     "table (`train.py`), over the subset of rows this report can score. The forecast is "
     "the announced-event quantile fan (the model's future carbohydrate/insulin are always "
-    "announced). The RMSE, MAE, MARD, Clarke and CG-EGA rows are band-scored — the truth "
-    f"projected onto the τ={METRIC_BAND_TAU_LO:.2f}–τ={METRIC_BAND_TAU_HI:.2f} band — whereas "
+    "announced). The RMSE, MAE, MARD, Clarke and CG-EGA rows are band-scored (the truth "
+    f"projected onto the τ={METRIC_BAND_TAU_LO:.2f}–τ={METRIC_BAND_TAU_HI:.2f} band), whereas "
     "the SOTA bars they are tagged against are published point-forecast values, so the two "
-    "columns rest on different bases. Every value is tagged against the project's SOTA bar — "
-    "`pass` meets it, `near` is within the warn band, `miss` is beyond — the same "
+    "columns use different bases. Every value is tagged against the project's SOTA bar "
+    "(`pass` meets it, `near` is within the warn band, `miss` is beyond), the same "
     "horizon-dependent bars `train.py` uses. Rows with no real-CGM counterpart (per-channel "
     "uncertainty, event detection, signal attribution, time-in-range, rate-of-change) are omitted.")
 
@@ -245,7 +245,7 @@ def _vt_tag(val, sota: float, higher: bool, warn_edge: float) -> str:
 
 def _vt_cell(val, sota: float, higher: bool, warn_edge: float, nd: int) -> str:
     if not isinstance(val, (int, float)):
-        return '—'
+        return '-'
     return f"{val:.{nd}f} {_vt_tag(val, sota, higher, warn_edge)}"
 
 
@@ -372,39 +372,39 @@ def _median_suite_curve(m: dict, hs: list[int], key: str) -> list[float] | None:
 
 _SIM_METRIC_DEFS = f"""## Metric definitions
 
-- **Scoring basis — band-projected.** The level metrics score the truth against the band
+- **Scoring basis: band-projected.** The level metrics score the truth against the band
   between τ={METRIC_BAND_TAU_LO:.2f} and τ={METRIC_BAND_TAU_HI:.2f}: the scored forecast is
   the true value clipped to that band, so the reported error is the distance from the truth to
   the nearer band edge and is zero whenever the truth falls inside the band. RMSE, MAE, MARD,
   the Clarke grid and CG-EGA all read that projected series as the FORECAST; the truth stays
   the reference on every axis, so a CG-EGA point's glycaemic region and its rate-dependent
   acceptance widening are the truth's own throughout. Wherever the truth lies inside the band
-  the projection equals it, so the scored series carries the truth's derivative there and the
+  the projection equals it, so the scored series has the truth's derivative there and the
   rate grid registers an error only where the band actually missed. The
   same metrics on the quantile median alone are kept in `stats.json` under
   `metrics[h]["median_line"]`.
-- **RMSE — point (pt) / window-mean (wm):** error at the single PH-ahead step, and RMSE
+- **RMSE, point (pt) / window-mean (wm):** error at the single PH-ahead step, and RMSE
   pooled over steps 0…PH. **MAE** likewise. **MARD:** |pred−true|/true at the horizon point.
 - **Clarke A / A+B / E:** percentage of points in Clarke Error Grid zone A, zones A∪B, and
   zone E (Clarke et al. 1987), at the horizon point.
 - **band cov50 %:** the realized fraction of true values inside the
   τ={METRIC_BAND_TAU_LO:.2f}–τ={METRIC_BAND_TAU_HI:.2f} band at the horizon point, as a percentage
   (nominal 50 %, the band being the model's inner-50 % interval). **band width:** the mean
-  edge-to-edge width of that band at the horizon point, mg/dL — the scale the band-projected
+  edge-to-edge width of that band at the horizon point, mg/dL, the scale the band-projected
   errors are relative to.
 - **hypo / hyper recall, precision:** detection of true crossings below {BG_HYPO_THRESHOLD:.0f} / above {BG_HYPER_THRESHOLD:.0f} mg/dL
   at the horizon point, off the forecast band edges (the τ={HYPO_ALARM_QUANTILE_TAU:.2f} lower edge for hypo, the
-  τ={HYPER_ALARM_QUANTILE_TAU:.2f} upper edge for hyper — their own knobs, independent of the scoring band above) with
+  τ={HYPER_ALARM_QUANTILE_TAU:.2f} upper edge for hyper; these are their own knobs, independent of the scoring band above) with
   strict recall and a small precision tolerance (denominators under the table).
 - **Excursion decision offset:** a per-horizon hypo decision offset δ added to the
   {BG_HYPO_THRESHOLD:.0f} mg/dL alarm level: the alarm fires when the τ={METRIC_BAND_TAU_LO:.2f} lower band edge
-  (or the median line where no fan is available — the series named in the table caption) falls below
+  (or the median line where no fan is available; the table caption gives the series) falls below
   {BG_HYPO_THRESHOLD:.0f} + δ, with δ selected on calibration under a precision floor.
-  **Persistence:** the naive last-value (flat) forecast; it carries no band and is scored as a
+  **Persistence:** the naive last-value (flat) forecast; it has no band and is scored as a
   point forecast. **RMSE skill vs persistence:** (persistence − model) / persistence, %, so a
   band-scored numerator over a point baseline. **Conformal 90%:** split-conformal half-width
   fit on calibration, coverage measured on test, both splits on the band-projected series.
-- **Night-onset excursion recall / precision:** a per-night binary call — from a bedtime
+- **Night-onset excursion recall / precision:** a per-night binary call. From a bedtime
   origin the forecast is rolled across the whole night and flagged hypo/hyper if it crosses
   {BG_HYPO_THRESHOLD:.0f} / {BG_HYPER_THRESHOLD:.0f} mg/dL anywhere in the night, scored against whether the true CGM did. The roll is
   conditioned on the night's overnight carbohydrate/insulin."""
@@ -417,18 +417,18 @@ def render_sim_readme(R: dict) -> str:
     step = meta.get('step')
     step_line = (f" The checkpoint evaluated here is at training step {step:,} (training was "
                  f"ongoing at generation time)." if step else "")
-    return f"""# T1DMAI on the polyphemus-sim simulator — in-domain reference
+    return f"""# T1DMAI on the polyphemus-sim simulator: in-domain reference
 
 This report tabulates the T1DMAI model's blood-glucose-prediction metrics on fresh
-patients drawn from the polyphemus-sim behavioral simulator — the model's **training
+patients drawn from the polyphemus-sim behavioral simulator, the model's **training
 distribution**, so it is an in-domain reference rather than a measure of
 generalisation. It reports numbers only and draws no judgement of relative
 quality.{step_line}
 
 ## Method
 
-- **Patients.** {s['n_patients']} simulated patients at distinct seeds — each seed draws a
-  distinct random patient — {meta.get('hours', '?')} h per patient after a
+- **Patients.** {s['n_patients']} simulated patients at distinct seeds (each seed draws a
+  distinct random patient), {meta.get('hours', '?')} h per patient after a
   {meta.get('warmup', '?')} h warmup discard. Calibration and test patients are disjoint
   seed pools.
 - **Inputs.** The announced-event (what-if) regime: each window's future carbohydrate
@@ -437,7 +437,7 @@ quality.{step_line}
 - **Forecast.** The model emits a risk-space quantile fan, inverted to mg/dL; the headline
   level metrics score the truth against the τ={METRIC_BAND_TAU_LO:.2f}–τ={METRIC_BAND_TAU_HI:.2f}
   band (definition below), with the same metrics on the quantile median kept alongside in
-  `stats.json`. No per-patient or trend-gain calibration is applied — the quantile head is
+  `stats.json`. No per-patient or trend-gain calibration is applied: the quantile head is
   calibrated directly, and being in-domain the simulator needs none.
   The test split is disjoint from calibration.
 - **Validation table.** A SOTA-target-indexed validation table mirroring the
@@ -469,12 +469,12 @@ trajectories (simulated CGM, context + future, vs predicted BG); a predicted-vs-
 scatter; and a Clarke Error Grid. The parity and Clarke panels are reported hour-by-hour
 (one panel per 30 min and then per hour out to the night long horizon, from a rolled
 forecast). The BG panels are the announced-event median forecast. RMSE-by-horizon
-(hour-by-hour) vs persistence is in `figures/rmse_vs_horizon.png`, carrying both the
+(hour-by-hour) vs persistence is in `figures/rmse_vs_horizon.png`, with both the
 band-scored and the median-line series.
 
-![polyphemus-sim — simulated CGM vs predicted BG, example windows](figures/sim_trajectories.png)
-![polyphemus-sim — predicted vs true parity](figures/sim_parity.png)
-![polyphemus-sim — Clarke Error Grid](figures/sim_clarke.png)
+![polyphemus-sim, simulated CGM vs predicted BG, example windows](figures/sim_trajectories.png)
+![polyphemus-sim, predicted vs true parity](figures/sim_parity.png)
+![polyphemus-sim, Clarke Error Grid](figures/sim_clarke.png)
 
 ## Caveats
 

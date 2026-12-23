@@ -86,7 +86,7 @@ def print_table(title: str, names: tuple[str, str], a: list, b: list) -> None:
     print(f'\n== {title}')
     print(f'{"":{w}}  {names[0]:>{cols}}  {names[1]:>{cols}}  {"Δ":>8}')
     for (label, va), (_, vb) in zip(a, b):
-        cell = lambda v: f'{"—":>{cols}}' if v is None else f'{v:>{cols}.3g}'  # noqa: E731
+        cell = lambda v: f'{"-":>{cols}}' if v is None else f'{v:>{cols}.3g}'  # noqa: E731
         diff = '' if va is None or vb is None else f'{vb - va:>+8.3g}'
         print(f'{label:{w}}  {cell(va)}  {cell(vb)}  {diff}')
 
@@ -130,11 +130,11 @@ def main() -> None:
         n = res['gamma'][0]['n_windows']
         rail = ' / '.join(f'{r["null_rail"]["max_abs_dbg"]}' for r in res['gamma'])
         print(f'\n#### {cohort}: {n} windows, null-rail max |Δ| {rail} mg/dL')
-        print_table(f'{cohort} — carb', names,
+        print_table(f'{cohort}: carb', names,
                     *[rows(r, ('carb',)) for r in res['gamma']])
-        print_table(f'{cohort} — insulin, simulator gamma bolus', names,
+        print_table(f'{cohort}: insulin, simulator gamma bolus', names,
                     *[rows(r, ('insulin',)) for r in res['gamma']])
-        print_table(f'{cohort} — insulin, phone bolus (mean of {n_bolus} logged curves)', names,
+        print_table(f'{cohort}: insulin, phone bolus (mean of {n_bolus} logged curves)', names,
                     *[rows(r, ('insulin',)) for r in res['phone']])
 
 
