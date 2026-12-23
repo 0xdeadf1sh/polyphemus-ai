@@ -13,6 +13,7 @@ import torch
 
 import config as _cfg
 from config import (
+    MASKED_PATCHES,
     MAX_CONTEXT_PATCHES,
     MIN_CONTEXT_PATCHES,
     PATCH_DIM,
@@ -54,7 +55,7 @@ _BUILDER_NORM_STATS_KEYS = frozenset({
 
 
 def _build_tiny_cache(out_dir: str, rows_per_chunk: int = DEFAULT_ROWS_PER_CHUNK) -> None:
-    """Skips ``diff/stats.json``; the DATASET.md render lands beside ``out_dir``, not in the sim."""
+    """The DATASET.md render lands beside ``out_dir``, not in the sim."""
     build_cache(
         out_dir=out_dir,
         pool_size=_TINY_POOL,
@@ -62,7 +63,6 @@ def _build_tiny_cache(out_dir: str, rows_per_chunk: int = DEFAULT_ROWS_PER_CHUNK
         n_jobs=1,
         rows_per_chunk=rows_per_chunk,
         dataset_md=out_dir + '.dataset.md',
-        baseline_stats=None,
         force=True,
     )
 
@@ -197,7 +197,7 @@ def test_cache_reads_back_via_dataset(blosc2_cache: str) -> None:
         n_ctx = sample['n_context_patches']
 
         assert MIN_CONTEXT_PATCHES <= n_ctx <= MAX_CONTEXT_PATCHES
-        assert patches.shape == (n_ctx + PREDICTION_PATCHES, PATCH_DIM)
+        assert patches.shape == (n_ctx + MASKED_PATCHES, PATCH_DIM)
         assert targets.shape == (PREDICTION_PATCHES, PATCH_SIZE)
         assert patches.dtype == torch.float32 and targets.dtype == torch.float32
         assert torch.isfinite(patches).all(), f"non-finite patches at {i}"

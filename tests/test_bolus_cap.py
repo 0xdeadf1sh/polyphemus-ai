@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import torch
 
-from config import MAX_CONTEXT_PATCHES, PATCH_SIZE, PREDICTION_PATCHES
+from config import MASKED_PATCHES, MAX_CONTEXT_PATCHES, PATCH_SIZE
 from polyphemus_sim.cache_simulator import build_cache
 from data import (
     N_TAIL_ARMS, TAIL_ARMS, TAIL_ARM_BOLUS, TAIL_ARM_CARBS, TAIL_ARM_NONE,
@@ -31,8 +31,8 @@ def events_cache(tmp_path_factory: pytest.TempPathFactory) -> str:
     build_cache(
         out_dir=out_dir, pool_size=_POOL, n_jobs=1,
         context_steps=MAX_CONTEXT_PATCHES * PATCH_SIZE,
-        tail_steps=PREDICTION_PATCHES * PATCH_SIZE,
-        dataset_md=out_dir + '.dataset.md', baseline_stats=None,
+        tail_steps=MASKED_PATCHES * PATCH_SIZE,
+        dataset_md=out_dir + '.dataset.md',
         force=True, events=True,
     )
     return out_dir
